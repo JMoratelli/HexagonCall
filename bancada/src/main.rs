@@ -13,6 +13,7 @@
 //!   bancada liga --toca fala.wav --grava volta.wav --segundos 20
 //!   bancada liga --microfone --alto-falante --segundos 120
 //!   bancada liga --tom 440 --qualidade --segundos 60
+//!   bancada consulta 1002 1003 --tom 440 --conferencia 15 --transfere
 //!   bancada escuta --atende --tom 440
 //!   bancada dispositivos               (microfones e alto-falantes, com o id)
 
@@ -103,6 +104,27 @@ enum Comando {
         /// mostra cada janela com a avaliacao.
         #[arg(long)]
         qualidade: bool,
+    },
+    /// A segunda ligacao contra o PBX: liga para A, poe em espera, liga para
+    /// C; opcionalmente junta os tres (a conferencia, misturada aqui) e passa
+    /// A para C (o REFER com Replaces). Sem --transfere, desliga as duas.
+    Consulta {
+        a: String,
+        c: String,
+        #[command(flatten)]
+        audio: Audio,
+        /// Segundos falando com cada um antes do proximo passo.
+        #[arg(long, default_value_t = 8)]
+        passo: u64,
+        /// Segundos de conferencia antes do fim (0: sem conferencia).
+        #[arg(long, default_value_t = 0)]
+        conferencia: u64,
+        /// No fim, passa A para C e sai (a transferencia com consulta).
+        #[arg(long)]
+        transfere: bool,
+        /// Quanto tempo deixa tocar cada uma antes de desistir.
+        #[arg(long, default_value_t = 45)]
+        toque: u64,
     },
     /// Registra e mostra o que chegar (mensagens, ligacoes).
     Escuta {
@@ -447,6 +469,23 @@ async fn executa(args: Args) -> Result<(), String> {
             let tempos = (segundos, toque);
             liga(&ua, &mut eventos, &destino, &a, tempos, qualidade).await
         }
+        Comando::Consulta {
+            a,
+            c,
+            audio,
+            passo,
+            conferencia,
+            transfere,
+            toque,
+        } => {
+            let roteiro = Roteiro {
+                passo: Duration::from_secs(passo),
+                conferencia: Duration::from_secs(conferencia),
+                transfere,
+                toque: Duration::from_secs(toque),
+            };
+            consulta(&ua, &mut eventos, (&a, &c), &audio, &roteiro).await
+        }
         Comando::Escuta {
             segundos,
             atende,
@@ -580,6 +619,107 @@ async fn liga(
             }
         }
     }
+}
+
+struct Roteiro {
+    passo: Duration,
+    conferencia: Duration,
+    transfere: bool,
+    toque: Duration,
+}
+
+/// Espera a ligacao `id` ser atendida (ou acabar, ou o tempo passar),
+/// mostrando os eventos.
+async fn espera_atender(
+    eventos: &mut UnboundedReceiver<Evento>,
+    id: &str,
+    toque: Duration,
+) -> Result<(), String> {
+    let limite = Instant::now() + toque;
+    while let Some(e) = proximo(eventos, limite).await {
+        mostra(&e);
+        match &e {
+            Evento::Atendida { id: atendida, .. } if atendida == id => return Ok(()),
+            Evento::Encerrada { id: fim, .. } if fim == id => {
+                return Err(format!("{id} acabou antes de atender"));
+            }
+            _ => {}
+        }
+    }
+    Err(format!("ninguem atendeu {id}"))
+}
+
+/// Mostra os eventos por um tempo.
+async fn deixa(eventos: &mut UnboundedReceiver<Evento>, quanto: Duration) {
+    let limite = Instant::now() + quanto;
+    while let Some(e) = proximo(eventos, limite).await {
+        mostra(&e);
+    }
+}
+
+async fn consulta(
+    ua: &Arc<Ua>,
+    eventos: &mut UnboundedReceiver<Evento>,
+    (a, c): (&str, &str),
+    audio_a: &Audio,
+    r: &Roteiro,
+) -> Result<(), String> {
+    let (fonte, saida) = audio(audio_a)?;
+    let id_a = ua.liga(a, fonte, saida).await.map_err(|e| e.to_string())?;
+    println!("{} ligando para {a} [A {id_a}]", hora());
+    espera_atender(eventos, &id_a, r.toque).await?;
+    deixa(eventos, r.passo).await;
+    ua.espera(&id_a, true).await.map_err(|e| e.to_string())?;
+    println!("{} {a} em espera", hora());
+    let fonte: Box<dyn Fonte> = match audio_a.tom {
+        Some(hz) => Box::new(Tom::novo(hz * 1.5, 0.3)),
+        None => Box::new(Silencio),
+    };
+    let id_c = ua
+        .liga(c, fonte, Box::new(Silencio))
+        .await
+        .map_err(|e| e.to_string())?;
+    println!("{} ligando para {c} [C {id_c}]", hora());
+    if let Err(e) = espera_atender(eventos, &id_c, r.toque).await {
+        let _ = ua.desliga(&id_a).await;
+        return Err(e);
+    }
+    deixa(eventos, r.passo).await;
+    if !r.conferencia.is_zero() {
+        ua.espera(&id_a, false).await.map_err(|e| e.to_string())?;
+        let (fonte, saida) = audio(audio_a)?;
+        let (perna_a, perna_c, _) = motor::conferencia::monta(fonte, saida);
+        for (id, (f, d)) in [(&id_a, perna_a), (&id_c, perna_c)] {
+            ua.troca_fonte(id, f).map_err(|e| e.to_string())?;
+            ua.troca_destino(id, d).map_err(|e| e.to_string())?;
+        }
+        println!("{} conferencia: {a} e {c} se ouvindo", hora());
+        deixa(eventos, r.conferencia).await;
+    }
+    if r.transfere {
+        ua.transfere_para(&id_a, &id_c, c)
+            .await
+            .map_err(|e| e.to_string())?;
+        println!("{} transferencia aceita: {a} passa para {c}", hora());
+        // As duas pernas daqui saem quando o PBX confirma (NOTIFY 200).
+        let limite = Instant::now() + Duration::from_secs(15);
+        let mut sairam = 0;
+        while let Some(e) = proximo(eventos, limite).await {
+            mostra(&e);
+            if matches!(e, Evento::Encerrada { .. }) {
+                sairam += 1;
+                if sairam == 2 {
+                    return Ok(());
+                }
+            }
+        }
+        return Err("a transferencia nao terminou em 15 s".into());
+    }
+    for id in [&id_c, &id_a] {
+        let _ = ua.desliga(id).await;
+    }
+    deixa(eventos, Duration::from_secs(2)).await;
+    Ok(())
 }
 
 #[tokio::main]

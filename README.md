@@ -41,8 +41,8 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Janela: cadastro de conta, discar, atender, mudo, espera, mensagens, últimas chamadas, bandeja, moldura própria | em uso no PBX |
 | Ligação chegando na notificação do sistema (Atender, Recusar), sons, aviso de microfone sem som | na janela |
 | Tons do teclado na ligação (DTMF, RFC 4733) e transferência (REFER) | nos testes locais |
-| Duas ligações: a chamada em espera (a que chega no meio de uma toca discreta, e atender põe a atual em espera), "Falar antes" no Transferir (a consulta), Alternar e a transferência com consulta (REFER com Replaces, RFC 5589) | na janela, com um PBX falso; falta o PBX de verdade |
-| Conferência a três misturada no próprio app, sem sala no PBX: o microfone vai para as duas, cada uma ouve a outra, e o Mudo cala só o microfone; tirar um, ou sair e deixar os dois | na janela, com um PBX falso (os tons de cada lado chegam ao outro) |
+| Duas ligações: a chamada em espera (a que chega no meio de uma toca discreta, e atender põe a atual em espera), "Falar antes" no Transferir (a consulta), Alternar e a transferência com consulta (REFER com Replaces, RFC 5589) | a consulta e a transferência com consulta ok no PBX (pela bancada); a chamada em espera depende de o PBX liberar duas ligações por ramal |
+| Conferência a três misturada no próprio app, sem sala no PBX: o microfone vai para as duas, cada uma ouve a outra, e o Mudo cala só o microfone; tirar um, ou sair e deixar os dois | na janela, com um PBX falso (os tons de cada lado chegam ao outro); no PBX, pela bancada |
 | Toques de entrada (cinco discretos e três fortes, para sala com barulho), onde o toque sai (o alto-falante da voz, outro, ou todos) e volume máximo enquanto toca, abrir com o sistema | na janela |
 | Instalação em massa: `ocultaConfig = 1` tira da tela as contas e quase todas as opções, que vêm dos arquivos | na janela |
 | Perdidas à vista: o ponto vermelho no ícone da bandeja (com quantas na dica), o número na barra de tarefas e o aviso com "Ligar de volta", um por número; zeram quando alguém mexe na tela em Chamadas. No histórico, as perdidas repetidas do mesmo número viram uma linha com o selo de quantas foram | na janela, com um PBX falso; o aviso e o sobreposto do Windows ainda não vistos no Windows |
@@ -54,7 +54,7 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Instalador do Windows e atualização sozinha (releases do GitHub, conferida por sha256) | testado no Windows 10 |
 | AppImage do Linux e atualização sozinha (a mesma release, conferida por sha256), atalho no menu | testada no CachyOS (AppImage do Ubuntu 22.04) |
 
-Falta: conferir as duas ligações, a transferência com consulta e a conferência no PBX de verdade e a tela em inglês; no Windows, o
+Falta: a tela em inglês; no Windows, o
 mudo do sistema, a pausa da música e o aviso de mensagem nova. A lista viva fica em `docs/estado.md`.
 
 ## Como está organizado

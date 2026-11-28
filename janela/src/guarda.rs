@@ -129,6 +129,10 @@ pub struct Preferencias {
     /// Tocar em todos os alto-falantes (opcional, 26/11).
     #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
     pub toque_em_todos: bool,
+    /// Onde o toque sai (o id da lista de dispositivos); None e o mesmo da voz.
+    /// Com `toque_em_todos`, toca em todos (pedido de 28/11). Um que sumiu cai
+    /// no padrao do sistema, como a voz.
+    pub alto_falante_toque: Option<String>,
     /// Subir as saidas ao volume maximo enquanto toca (separado do "todos").
     #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
     pub toque_no_maximo: bool,
@@ -278,6 +282,7 @@ impl Default for Preferencias {
             toque: "colmeia".into(),
             volume_toque: 50,
             toque_em_todos: false,
+            alto_falante_toque: None,
             toque_no_maximo: false,
             pausar_musica: true,
             gravar: false,
@@ -1090,6 +1095,7 @@ mod testes {
             toque: "marimba".into(),
             volume_toque: 80,
             toque_em_todos: true,
+            alto_falante_toque: Some("pulseaudio:caixas".into()),
             toque_no_maximo: false,
             pausar_musica: false,
             gravar: true,

@@ -41,7 +41,7 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Janela: cadastro de conta, discar, atender, mudo, espera, mensagens, últimas chamadas, bandeja, moldura própria | em uso no PBX |
 | Ligação chegando na notificação do sistema (Atender, Recusar), sons, aviso de microfone sem som | na janela |
 | Tons do teclado na ligação (DTMF, RFC 4733) e transferência (REFER) | nos testes locais |
-| Toques de entrada (cinco discretos e três fortes, para sala com barulho), tocar em todos os alto-falantes no volume máximo, abrir com o sistema | na janela |
+| Toques de entrada (cinco discretos e três fortes, para sala com barulho), onde o toque sai (o alto-falante da voz, outro, ou todos) e volume máximo enquanto toca, abrir com o sistema | na janela |
 | Instalação em massa: `ocultaConfig = 1` tira da tela as contas e quase todas as opções, que vêm dos arquivos | na janela |
 | Perdidas à vista: o ponto vermelho no ícone da bandeja (com quantas na dica), o número na barra de tarefas e o aviso com "Ligar de volta", um por número; zeram quando alguém mexe na tela em Chamadas. No histórico, as perdidas repetidas do mesmo número viram uma linha com o selo de quantas foram | na janela, com um PBX falso; o aviso e o sobreposto do Windows ainda não vistos no Windows |
 | Fila, grupo de ramais e siga-me sem "Offline": o PBX manda para a fila o mesmo "Not online" do aparelho desligado, então o número que tocou com a presença Offline deixa de mostrar Offline (`sem-presenca.txt`) | nos testes locais |
@@ -115,7 +115,9 @@ Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-c
 - `preferencias.toml`: `ocultaConfig = 1` e o que mais quiser, como `toque = "alerta"`, `toqueNoMaximo = 1` ou
   `gravar = 1` (as opções de ligar e desligar aceitam `0`/`1` e `false`/`true`). Com `ocultaConfig`,
   `abrirComOSistema = 1` liga o abrir com o sistema a cada vez que o app abre, e `0` desliga. `permitirNaoPerturbe = 0`
-  tira o "Não perturbe" do botão de status (vale com ou sem `ocultaConfig`).
+  tira o "Não perturbe" do botão de status (vale com ou sem `ocultaConfig`). O toque sai no alto-falante da voz; em
+  todos com `toqueEmTodos = 1`, ou num só com `altoFalanteToque = "<id>"` (o id muda de computador para computador:
+  melhor escolher na tela).
 
 Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao abrir, o app acrescenta no fim do
 `preferencias.toml` as chaves que faltam, no valor padrão (`ocultaConfig = 0`), para mostrar o que dá para mudar; só

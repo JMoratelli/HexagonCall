@@ -249,6 +249,12 @@ dele: a próxima versão só sai com tudo pronto.
   Blink mostra gráficos), e perda no que chega com a sonda boa não prova que é do outro lado (pode ser a descida
   do PBX para cá; 5 sondas em 10 s quase não enxergam 5% de perda).
 
+- **Onde o toque sai** (pedido dele, 28/11: "escolho aonde sai: alto-falante 1, 2 e todos, com o volume máximo"): o
+  interruptor "Tocar em todos" virou o seletor "Onde o toque sai" em Toques e sons: o mesmo da voz (o padrão), cada
+  alto-falante de verdade, ou todos. No arquivo, `toqueEmTodos` continua valendo (o script do Windows grava ele) e
+  `altoFalanteToque` guarda o escolhido; um que foi desconectado toca no padrão do sistema (`som::escolhe`), e a tela
+  diz "Um que não está conectado". "Volume máximo enquanto toca" vale para qualquer escolha.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

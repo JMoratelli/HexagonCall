@@ -1826,7 +1826,8 @@ fn onde_tocar(p: &Preferencias) -> som::toque::Onde {
     if p.toque_em_todos {
         som::toque::Onde::Todas
     } else {
-        som::toque::Onde::Um(p.alto_falante.clone())
+        let um = p.alto_falante_toque.as_ref().or(p.alto_falante.as_ref());
+        som::toque::Onde::Um(um.cloned())
     }
 }
 
@@ -1848,6 +1849,20 @@ fn voltou_da_suspensao(antes: (SystemTime, Instant), agora: (SystemTime, Instant
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_toque_sai_onde_foi_pedido() {
+        use som::toque::Onde;
+        let mut p = Preferencias {
+            alto_falante: Some("headset".into()),
+            ..Preferencias::default()
+        };
+        assert_eq!(onde_tocar(&p), Onde::Um(Some("headset".into())));
+        p.alto_falante_toque = Some("caixas".into());
+        assert_eq!(onde_tocar(&p), Onde::Um(Some("caixas".into())));
+        p.toque_em_todos = true;
+        assert_eq!(onde_tocar(&p), Onde::Todas);
+    }
 
     #[test]
     fn suspensao_e_o_relogio_da_parede_pulando() {

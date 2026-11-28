@@ -756,6 +756,19 @@ function fechaGravacao () {
   if (state.ouvindo) URL.revokeObjectURL(state.ouvindo.url)
   state.ouvindo = null
 }
+// Onde o toque sai (28/11): o mesmo alto-falante da voz, um outro, ou todos. Na lista ficam so os de verdade (o "Padrao
+// do sistema" ja e o da voz quando ela nao foi escolhida).
+const TODOS_OS_ALTO_FALANTES = '*todos'
+function opcoesSaidaToque () {
+  const reais = ((state.devices && state.devices.altoFalantes) || []).filter(d => d.id)
+  return [{ id: '', nome: 'O mesmo da voz' }].concat(reais, [{ id: TODOS_OS_ALTO_FALANTES, nome: 'Todos os alto-falantes' }])
+}
+function saidaToque () { const p = state.prefs; return p.toqueEmTodos ? TODOS_OS_ALTO_FALANTES : p.altoFalanteToque || '' }
+function nomeSaidaToque () {
+  const atual = saidaToque(), d = opcoesSaidaToque().find(o => o.id === atual)
+  // Escolhido e desconectado agora: diz qual era (o toque sai no padrao do sistema enquanto ele nao volta).
+  return d ? d.nome : 'Um que não está conectado'
+}
 function secToques () {
   const p = state.prefs, vol = p.volumeToque == null ? 50 : p.volumeToque
   const toq = t => '<div class="toq" role="radio" tabindex="0" aria-checked="' + ((p.toque || 'colmeia') === t.id) + '" data-act="toque" data-v="' + esc(t.id) + '"><span class="ck">' + ic('check') + '</span><span class="nm">' + esc(t.nome) + '</span>' +
@@ -766,7 +779,7 @@ function secToques () {
     lista('Toques discretos', false) + lista('Toques fortes, para sala com barulho', true) +
     grupo('Como toca',
       item('Volume do toque', p.toqueNoMaximo ? 'Com o volume máximo ligado, o toque vai cheio.' : '', '<input id="vol-toque" type="range" min="0" max="100" step="5" value="' + vol + '" aria-label="Volume do toque"' + (p.toqueNoMaximo ? ' disabled' : '') + '><span class="tab muted" id="vol-toque-v">' + vol + '%</span>') +
-      item('Tocar em todos os alto-falantes', 'Headset e caixas de som ao mesmo tempo, para ouvir de longe.', sw('toqueEmTodos', p.toqueEmTodos, 'Tocar em todos os alto-falantes')) +
+      item('Onde o toque sai', 'Um alto-falante só, ou todos ao mesmo tempo (headset e caixas de som), para ouvir de longe.', '<button type="button" class="chip" data-act="pick" data-k="altoFalanteToque" data-pop aria-haspopup="dialog" aria-expanded="false" title="Onde o toque sai"><span>' + esc(nomeSaidaToque()) + '</span>' + ic('caret', 'ic caret') + '</button>') +
       item('Volume máximo enquanto toca', 'Sobe a saída a 100% e tira o mudo enquanto toca. Quando para, volta ao volume de antes.', sw('toqueNoMaximo', p.toqueNoMaximo, 'Volume máximo enquanto toca'))) +
     grupo('Sons da janela',
       item('Estilo', 'Chamando, teclas, fim da ligação e mensagem.', msegHTML('sons', p.sons || 'modernos', [['modernos', 'Modernos'], ['classicos', 'Clássicos']], 'Estilo dos sons') +
@@ -1289,6 +1302,12 @@ document.addEventListener('click', async e => {
     }
     case 'pick': {
       const k = b.dataset.k
+      if (k === 'altoFalanteToque') {
+        const atual = saidaToque()
+        openPop(b, '<div class="pop-title">' + esc(b.title) + '</div><div role="radiogroup">' +
+          opcoesSaidaToque().map(o => '<button type="button" class="opt" role="radio" aria-checked="' + (o.id === atual) + '" data-act="picked" data-k="' + k + '" data-v="' + esc(o.id) + '"><span class="ck">' + ic('check') + '</span><span class="nm">' + esc(o.nome) + '</span></button>').join('') + '</div>', 'pick-' + k)
+        break
+      }
       const lista = state.devices ? (k === 'altoFalante' ? state.devices.altoFalantes : state.devices.microfones) : []
       const atual = state.prefs[k === 'microfoneLigacao' ? 'microfone' : k]
       const opcoes = lista.length ? lista : [{ id: null, nome: 'Padrão do sistema' }]
@@ -1302,6 +1321,11 @@ document.addEventListener('click', async e => {
       if (k === 'microfoneLigacao') {
         try { await invoke('troca_microfone', { microfone: id }); state.prefs.microfone = id; toast('Microfone trocado. Fale alguma coisa.') } catch (err) { toast('Não troquei: ' + erroDe(err)) }
         break
+      }
+      if (k === 'altoFalanteToque') {
+        state.prefs.toqueEmTodos = id === TODOS_OS_ALTO_FALANTES
+        state.prefs.altoFalanteToque = state.prefs.toqueEmTodos ? null : id
+        salvaPrefs(); renderView(); break
       }
       state.prefs[k] = id; salvaPrefs(); renderView(); break
     }

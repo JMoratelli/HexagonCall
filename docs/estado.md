@@ -289,7 +289,8 @@ dele: a próxima versão só sai com tudo pronto.
   por uns 4 s): a segunda ligação sai com a primeira em espera (a espera e a volta, aceitas), e a transferência com
   consulta deu certo de primeira: REFER com `Replaces=<call-id>%40…%3Bto-tag%3D<a do Asterisk>%3Bfrom-tag%3D<a
   nossa>`, 202, e no mesmo milissegundo o NOTIFY com `SIP/2.0 200 OK`; o Asterisk derrubou a perna substituída
-  (BYE) e o app, a outra. **A chamada em espera não acontece com este PBX como está**: com o ramal em ligação, o
+  (BYE) e o app, a outra; no celular, depois do tom, ele ouviu só o recado do *43 até cair (confirmado por ele). **A
+  chamada em espera não acontece com este PBX como está**: com o ramal em ligação, o
   PBX responde 486 para quem liga para ele, sem entregar (o `call-limit` do ramal, provavelmente 1; o histórico dele
   não tem nenhuma "Em outra ligação"). Para funcionar, a Fasterisk teria de liberar duas ligações por ramal; o app
   já está pronto.
@@ -308,7 +309,7 @@ dele: a próxima versão só sai com tudo pronto.
   sem microfone); na conferência, o 400 Hz chegou ao outro a -14,8 dB e o 600 Hz ao 1003 (rms 4234, o do tom); ao
   tirar o 1003, o outro voltou ao silêncio do microfone. No PBX de verdade (28/11, `bancada consulta 6402 *43
   --conferencia 2`): a espera, a volta e as duas pernas trocando áudio por 2 s (a do *43 mandou 154 pacotes e
-  recebeu 152).
+  recebeu 152); no celular ele ouviu o tom da bancada e o recado do *43 juntos (confirmado por ele).
 
 ## Backlog do Windows
 

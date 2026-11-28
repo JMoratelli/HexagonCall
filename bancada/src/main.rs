@@ -12,6 +12,7 @@
 //!   bancada presenca --segundos 120
 //!   bancada liga --toca fala.wav --grava volta.wav --segundos 20
 //!   bancada liga --microfone --alto-falante --segundos 120
+//!   bancada liga --tom 440 --qualidade --segundos 60
 //!   bancada escuta --atende --tom 440
 //!   bancada dispositivos               (microfones e alto-falantes, com o id)
 
@@ -98,6 +99,10 @@ enum Comando {
         /// Quanto tempo deixa tocar antes de desistir.
         #[arg(long, default_value_t = 45)]
         toque: u64,
+        /// Mede a qualidade como o app (a sonda e o que chega, de 2 em 2 s) e
+        /// mostra cada janela com a avaliacao.
+        #[arg(long)]
+        qualidade: bool,
     },
     /// Registra e mostra o que chegar (mensagens, ligacoes).
     Escuta {
@@ -428,9 +433,11 @@ async fn executa(args: Args) -> Result<(), String> {
             audio: a,
             segundos,
             toque,
+            qualidade,
         } => {
             let destino = amb.destino(destino)?;
-            liga(&ua, &mut eventos, &destino, &a, segundos, toque).await
+            let tempos = (segundos, toque);
+            liga(&ua, &mut eventos, &destino, &a, tempos, qualidade).await
         }
         Comando::Escuta {
             segundos,
@@ -460,13 +467,60 @@ async fn executa(args: Args) -> Result<(), String> {
     resultado
 }
 
+/// A qualidade como o app mede (`janela/src/telefone.rs`): de 2 em 2 s, a
+/// sonda ao PBX e o que chegou na janela; acaba com a ligacao.
+async fn mede_qualidade(ua: Arc<Ua>, id: String) {
+    use nucleo::qualidade::{JANELAS, Janela, avalia};
+    let mut janelas: Vec<Janela> = Vec::new();
+    let mut antes: Option<motor::midia::Chegada> = None;
+    loop {
+        let ciclo = Instant::now();
+        let pbx_ms = ua
+            .sonda(Duration::from_millis(1500))
+            .await
+            .ok()
+            .map(|t| u32::try_from(t.as_millis()).unwrap_or(u32::MAX));
+        tokio::time::sleep(Duration::from_secs(2).saturating_sub(ciclo.elapsed())).await;
+        let Ok(agora) = ua.chegada(&id) else {
+            return;
+        };
+        let Some(anterior) = antes.replace(agora) else {
+            continue;
+        };
+        let janela = Janela {
+            esperados: agora.esperados.wrapping_sub(anterior.esperados),
+            recebidos: agora.recebidos.wrapping_sub(anterior.recebidos),
+            variacao_ms: agora.variacao_ms,
+            pbx_ms,
+        };
+        janelas.push(janela);
+        if janelas.len() > JANELAS {
+            janelas.remove(0);
+        }
+        let avaliacao = avalia(&janelas).map_or(String::new(), |a| {
+            format!(
+                " | nivel {} culpa {:?} perda {}% variacao {} ms pbx {:?}",
+                a.nivel, a.culpa, a.perda, a.variacao_ms, a.pbx_ms
+            )
+        });
+        println!(
+            "{} janela: esperados {} recebidos {} variacao {} ms pbx {:?}{avaliacao}",
+            hora(),
+            janela.esperados,
+            janela.recebidos,
+            janela.variacao_ms,
+            janela.pbx_ms
+        );
+    }
+}
+
 async fn liga(
     ua: &Arc<Ua>,
     eventos: &mut UnboundedReceiver<Evento>,
     destino: &str,
     a: &Audio,
-    segundos: u64,
-    toque: u64,
+    (segundos, toque): (u64, u64),
+    qualidade: bool,
 ) -> Result<(), String> {
     let (fonte, saida) = audio(a)?;
     let id = ua
@@ -484,6 +538,9 @@ async fn liga(
                     Evento::Atendida { .. } => {
                         atendida = true;
                         limite = Instant::now() + Duration::from_secs(segundos);
+                        if qualidade {
+                            tokio::spawn(mede_qualidade(Arc::clone(ua), id.clone()));
+                        }
                     }
                     Evento::Encerrada { .. } => return Ok(()),
                     _ => {}

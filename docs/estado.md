@@ -183,9 +183,10 @@ aprender o fundo em meio segundo); o ruído constante cai mais de 6 dB.
 ## Decisões (28/11/2026)
 
 Das ideias para a experiência que ele escolheu em 28/11: o indicador de qualidade da ligação (dizendo se o problema
-é de quem recebe ou da conexão daqui com o PBX), a pausa na fila, os efeitos de chamada (mockup primeiro) e as
-três abaixo. Clicar num número em qualquer programa e o ChamadoJá na ligação ficam para depois. Atender pelo botão
-do headset saiu: nenhum headset deles tem o botão (28/11). Decisão dele: a próxima versão só sai com tudo pronto.
+é de quem recebe ou da conexão daqui com o PBX), os efeitos de chamada (mockup primeiro) e as três abaixo. Clicar
+num número em qualquer programa e o ChamadoJá na ligação ficam para depois. Saíram: atender pelo botão do headset
+(nenhum headset deles tem o botão) e a pausa na fila (a pausa que eles já usam funciona), os dois em 28/11. Decisão
+dele: a próxima versão só sai com tudo pronto.
 
 - **Perdidas repetidas numa linha só** (pedido dele): as perdidas seguidas do mesmo número, do mesmo tipo (Perdida,
   Recusada, Não perturbe), da mesma conta e do mesmo dia, sem outra ligação desse número no meio, viram uma linha
@@ -238,10 +239,10 @@ do headset saiu: nenhum headset deles tem o botão (28/11). Decisão dele: a pr�
   barras no lugar do ícone de sinal (a dica traz perda, variação e o tempo do PBX) e, quando não está boa, o aviso
   "Sua conexão com o PBX está instável" ou "O áudio está chegando picotado… o problema é do outro lado"; o "caiu"
   diz se a conexão daqui estava instável. Testado com os casos na lógica pura e o motor contando sem perda no
-  127.0.0.1; **falta a bancada no PBX** para calibrar os limites (uma ligação boa, uma com perda daqui).
-- **Pausa na fila**: espera o código da Fasterisk (se é um código que alterna ou dois, um para pausar e outro para
-  voltar, e se vale para todas as filas). Não há nada público deles; o comum no Asterisk é um código como o *46,
-  mas testar no escuro mexeria na fila de verdade.
+  127.0.0.1. Na bancada (`bancada liga --qualidade`, que mede e avalia como o app), no PBX de verdade e pela rede
+  com fio (28/11): a sonda volta em 28 a 30 ms, a variação fica em 0 ms (a pior, 3 ms) e chegam 100 de 100
+  pacotes, bem longe dos limites. Foram só 4 s de áudio do PBX: o *43, o teste de eco de outros PBX, ali é "número
+  não é válido". **Falta** uma ligação longa (um número que atenda sozinho) e uma com perda daqui (pelo Wi-Fi).
 
 ## Backlog do Windows
 

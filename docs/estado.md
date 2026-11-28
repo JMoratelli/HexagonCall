@@ -260,6 +260,16 @@ dele: a próxima versão só sai com tudo pronto.
   escrito à mão); os outros ficam sob "Recentes". A presença dos favoritos é assinada antes da dos recentes (o limite
   é de 50 por conta) e na hora em que se fixa. Conferido na tela com o PBX falso.
 
+- **Automações** (pedido dele, 28/11: "uma abinha automações com ícone de robozinho"): a seção nova em Ajustes, por
+  ora com o atender sozinho: Nunca (o padrão: abre o microfone sem ninguém tocar no app), Quando o PBX pedir, ou
+  Sempre, depois de 0, 3, 5 ou 10 s. O pedido do PBX (`nucleo::ligacao::pede_para_atender`) é o do MicroSIP
+  (`X-AUTOANSWER: true`, `Call-Info` com `answer-after=N` ou "auto answer") mais o `Alert-Info` de outros telefones
+  (`alert-autoanswer`, "auto answer", `intercom`); o tempo pedido pelo PBX vale mais que o das preferências. Só
+  atende se ainda estiver tocando (quem usa pode ter atendido ou recusado antes); com outra ligação ou no não
+  perturbe, a que chega é recusada antes, como já era. A tela avisa "Atendida sozinha". Com `ocultaConfig`, a seção
+  some e quem administra decide no arquivo. Conferido no KWin virtual com o PBX falso: com `Call-Info: answer-after=1`
+  o 200 saiu em 1,0 s; sem o cabeçalho, ficou tocando.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

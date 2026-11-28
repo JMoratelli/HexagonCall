@@ -107,6 +107,19 @@ pub enum Sons {
     Classicos,
 }
 
+/// Atender sozinho (Automacoes, pedido de 28/11). Abre o microfone sem
+/// ninguem tocar no app: desligado de padrao.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AtenderSozinho {
+    #[default]
+    Nunca,
+    /// Quando o PBX pede no INVITE (o interfone).
+    QuandoPedir,
+    /// Toda ligacao que chega, depois de `atender_depois` segundos.
+    Sempre,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferencias {
@@ -133,6 +146,9 @@ pub struct Preferencias {
     /// Com `toque_em_todos`, toca em todos (pedido de 28/11). Um que sumiu cai
     /// no padrao do sistema, como a voz.
     pub alto_falante_toque: Option<String>,
+    pub atender_sozinho: AtenderSozinho,
+    /// Com `Sempre`, quantos segundos tocando antes de atender (ate 60).
+    pub atender_depois: u8,
     /// Subir as saidas ao volume maximo enquanto toca (separado do "todos").
     #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
     pub toque_no_maximo: bool,
@@ -283,6 +299,8 @@ impl Default for Preferencias {
             volume_toque: 50,
             toque_em_todos: false,
             alto_falante_toque: None,
+            atender_sozinho: AtenderSozinho::Nunca,
+            atender_depois: 3,
             toque_no_maximo: false,
             pausar_musica: true,
             gravar: false,
@@ -1154,6 +1172,8 @@ mod testes {
             volume_toque: 80,
             toque_em_todos: true,
             alto_falante_toque: Some("pulseaudio:caixas".into()),
+            atender_sozinho: AtenderSozinho::QuandoPedir,
+            atender_depois: 5,
             toque_no_maximo: false,
             pausar_musica: false,
             gravar: true,

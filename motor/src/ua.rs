@@ -81,6 +81,9 @@ pub enum Evento {
         id: String,
         de: String,
         nome: Option<String>,
+        /// O PBX pediu para atender sozinho, em tantos segundos (o interfone;
+        /// `nucleo::ligacao::pede_para_atender`).
+        atender_em: Option<u32>,
     },
     /// A ligacao que fizemos esta tocando do outro lado (180/183).
     Tocando {
@@ -999,6 +1002,19 @@ impl Ua {
             }
         };
         let (de, nome) = quem(&tx.original);
+        let cabecalhos: Vec<(String, String)> = tx
+            .original
+            .headers
+            .iter()
+            .filter_map(|h| {
+                let texto = h.to_string();
+                let (n, v) = texto.split_once(':')?;
+                Some((n.trim().to_string(), v.trim().to_string()))
+            })
+            .collect();
+        let atender_em = nucleo::ligacao::pede_para_atender(
+            cabecalhos.iter().map(|(n, v)| (n.as_str(), v.as_str())),
+        );
         let mut dialogo = self.dialogos.get_or_create_server_invite(
             &tx,
             self.estados.clone(),
@@ -1023,8 +1039,13 @@ impl Ua {
                 transferida: false,
             },
         );
-        info!(%id, %de, "recebendo ligacao");
-        self.avisa(Evento::Recebendo { id, de, nome });
+        info!(%id, %de, ?atender_em, "recebendo ligacao");
+        self.avisa(Evento::Recebendo {
+            id,
+            de,
+            nome,
+            atender_em,
+        });
         // Conduz a transacao do INVITE ate o ACK (ou o CANCEL de quem ligou).
         dialogo.handle(&mut tx).await?;
         Ok(())

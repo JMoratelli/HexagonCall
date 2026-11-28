@@ -8,7 +8,8 @@
 
 use crate::gravacao::Gravacoes;
 use crate::guarda::{
-    ChaveHistorico, Guarda, ItemConversa, ItemHistorico, OndeASenha, Preferencias, agora,
+    AtenderSozinho, ChaveHistorico, Guarda, ItemConversa, ItemHistorico, OndeASenha, Preferencias,
+    agora,
 };
 use crate::musica::Musica;
 use crate::notificacao::Notificacoes;
@@ -271,6 +272,10 @@ pub enum Aviso {
         conta: String,
         ramal: String,
         nome: Option<String>,
+    },
+    /// A que chegou foi atendida sozinha (Automacoes): a tela diz por que.
+    AtendeuSozinho {
+        id: String,
     },
     Tocando {
         id: String,
@@ -1096,7 +1101,12 @@ impl Telefone {
                     self.assina_novo(&conta, &item.ramal);
                     self.avisa(Aviso::Mensagem { item });
                 }
-                Evento::Recebendo { id, de, nome } => self.chegando(&conta, id, de, nome).await,
+                Evento::Recebendo {
+                    id,
+                    de,
+                    nome,
+                    atender_em,
+                } => self.chegando(&conta, id, de, nome, atender_em).await,
                 Evento::Tocando { id, codigo } => {
                     if codigo == 180 {
                         self.tocou_sem_aparelho(&id);
@@ -1434,7 +1444,14 @@ impl Telefone {
             .store(false, std::sync::atomic::Ordering::SeqCst);
     }
 
-    async fn chegando(&self, conta: &str, id: String, ramal: String, nome: Option<String>) {
+    async fn chegando(
+        self: &Arc<Self>,
+        conta: &str,
+        id: String,
+        ramal: String,
+        nome: Option<String>,
+        pedido: Option<u32>,
+    ) {
         let ocupado = !trava(&self.chamadas).is_empty();
         trava(&self.chamadas).insert(
             id.clone(),
@@ -1481,11 +1498,32 @@ impl Telefone {
         self.notificacoes.chegando(&self.app, &id, &quem, &ramal);
         self.toca_o_toque(&preferencias).await;
         self.avisa(Aviso::Recebendo {
-            id,
+            id: id.clone(),
             conta: conta.to_string(),
             ramal,
             nome,
         });
+        if let Some(segundos) = quando_atender_sozinho(&preferencias, pedido) {
+            let tel = Arc::clone(self);
+            tauri::async_runtime::spawn(async move { tel.atende_sozinho(id, segundos).await });
+        }
+    }
+
+    /// Atende sozinho depois de `segundos`, se ainda estiver tocando (quem usa
+    /// pode ter atendido ou recusado antes).
+    async fn atende_sozinho(self: Arc<Self>, id: String, segundos: u32) {
+        tokio::time::sleep(Duration::from_secs(u64::from(segundos))).await;
+        let tocando = trava(&self.chamadas)
+            .get(&id)
+            .is_some_and(|c| c.entrada && !c.atendida);
+        if !tocando {
+            return;
+        }
+        info!(%id, segundos, "atendendo sozinho");
+        self.avisa(Aviso::AtendeuSozinho { id: id.clone() });
+        if let Err(e) = self.atende(&id).await {
+            warn!(%id, "nao atendi sozinho: {e}");
+        }
     }
 
     /// Toca o toque de quem liga como as preferencias pedem (abrir as saidas e
@@ -1854,6 +1892,16 @@ impl Telefone {
     }
 }
 
+/// Em quantos segundos atender sozinho a que chegou (None: nao atende). O
+/// tempo pedido pelo PBX vale mais que o das preferencias.
+fn quando_atender_sozinho(p: &Preferencias, pedido: Option<u32>) -> Option<u32> {
+    match p.atender_sozinho {
+        AtenderSozinho::Nunca => None,
+        AtenderSozinho::QuandoPedir => pedido,
+        AtenderSozinho::Sempre => Some(pedido.unwrap_or(u32::from(p.atender_depois.min(60)))),
+    }
+}
+
 fn onde_tocar(p: &Preferencias) -> som::toque::Onde {
     if p.toque_em_todos {
         som::toque::Onde::Todas
@@ -1881,6 +1929,20 @@ fn voltou_da_suspensao(antes: (SystemTime, Instant), agora: (SystemTime, Instant
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn atende_sozinho_so_quando_pedido() {
+        let mut p = Preferencias::default();
+        assert_eq!(quando_atender_sozinho(&p, Some(0)), None);
+        p.atender_sozinho = AtenderSozinho::QuandoPedir;
+        assert_eq!(quando_atender_sozinho(&p, None), None);
+        assert_eq!(quando_atender_sozinho(&p, Some(2)), Some(2));
+        p.atender_sozinho = AtenderSozinho::Sempre;
+        assert_eq!(quando_atender_sozinho(&p, None), Some(3));
+        assert_eq!(quando_atender_sozinho(&p, Some(0)), Some(0));
+        p.atender_depois = 200;
+        assert_eq!(quando_atender_sozinho(&p, None), Some(60));
+    }
 
     #[test]
     fn o_toque_sai_onde_foi_pedido() {

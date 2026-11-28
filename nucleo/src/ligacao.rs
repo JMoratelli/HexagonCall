@@ -129,9 +129,90 @@ impl Fim {
     }
 }
 
+/// O PBX pede para atender sozinho (o interfone): `X-AUTOANSWER: true`,
+/// `Call-Info` com `answer-after=N` ou "auto answer" (os do MicroSIP) e
+/// `Alert-Info` com `alert-autoanswer`, "auto answer" ou `intercom` (o de
+/// outros telefones). Recebe os cabecalhos do INVITE (nome, valor); devolve em
+/// quantos segundos atender (ate 60), ou None se nao pediu.
+pub fn pede_para_atender<'a>(
+    cabecalhos: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Option<u32> {
+    cabecalhos
+        .into_iter()
+        .filter_map(|(nome, valor)| {
+            let v = valor.to_ascii_lowercase();
+            if nome.eq_ignore_ascii_case("X-AUTOANSWER") {
+                matches!(v.trim(), "true" | "1").then_some(0)
+            } else if nome.eq_ignore_ascii_case("Call-Info") {
+                answer_after(&v).or_else(|| v.contains("auto answer").then_some(0))
+            } else if nome.eq_ignore_ascii_case("Alert-Info") {
+                ["alert-autoanswer", "auto answer", "autoanswer", "intercom"]
+                    .iter()
+                    .any(|p| v.contains(p))
+                    .then_some(0)
+            } else {
+                None
+            }
+        })
+        .min()
+}
+
+/// O N de `answer-after=N` (ja em minusculas), ate 60.
+fn answer_after(valor: &str) -> Option<u32> {
+    let (_, resto) = valor.split_once("answer-after")?;
+    let digitos: String = resto
+        .trim_start()
+        .strip_prefix('=')?
+        .trim_start()
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .take(4)
+        .collect();
+    digitos.parse::<u32>().ok().map(|n| n.min(60))
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_pbx_pede_para_atender_de_varios_jeitos() {
+        assert_eq!(pede_para_atender([("X-AUTOANSWER", "TRUE")]), Some(0));
+        assert_eq!(pede_para_atender([("x-autoanswer", "0")]), None);
+        assert_eq!(
+            pede_para_atender([("Call-Info", "<sip:pbx.exemplo.com.br>;answer-after=3")]),
+            Some(3)
+        );
+        assert_eq!(
+            pede_para_atender([("Call-Info", ";Answer-After = 0")]),
+            Some(0)
+        );
+        assert_eq!(
+            pede_para_atender([("Call-Info", "answer-after=600")]),
+            Some(60)
+        );
+        assert_eq!(
+            pede_para_atender([("Call-Info", "<http://x/a.png>;purpose=icon")]),
+            None
+        );
+        assert_eq!(pede_para_atender([("Call-Info", "Auto Answer")]), Some(0));
+        assert_eq!(
+            pede_para_atender([("Alert-Info", "<http://127.0.0.1>;info=alert-autoanswer")]),
+            Some(0)
+        );
+        assert_eq!(pede_para_atender([("Alert-Info", "intercom")]), Some(0));
+        assert_eq!(
+            pede_para_atender([("Alert-Info", "<http://x>;info=Bellcore-dr2")]),
+            None
+        );
+        // O menor tempo pedido vale.
+        assert_eq!(
+            pede_para_atender([("Call-Info", "answer-after=5"), ("X-AUTOANSWER", "1")]),
+            Some(0)
+        );
+        assert_eq!(pede_para_atender([("Subject", "answer-after=0")]), None);
+        assert_eq!(pede_para_atender(std::iter::empty()), None);
+    }
 
     #[test]
     fn os_codigos_que_o_pbx_manda() {

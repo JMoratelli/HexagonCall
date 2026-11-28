@@ -296,9 +296,17 @@ fn mostra(evento: &Evento) {
         Evento::TransferenciaFalhou { codigo, .. } => {
             format!("a transferencia nao se completou ({codigo}): a ligacao segue")
         }
-        Evento::Recebendo { id, de, nome } => format!(
-            "ligacao de {de}{} [{id}]",
-            nome.as_ref().map_or(String::new(), |n| format!(" ({n})"))
+        Evento::Recebendo {
+            id,
+            de,
+            nome,
+            atender_em,
+        } => format!(
+            "ligacao de {de}{} [{id}]{}",
+            nome.as_ref().map_or(String::new(), |n| format!(" ({n})")),
+            atender_em.map_or(String::new(), |s| format!(
+                " (o PBX pede para atender em {s} s)"
+            ))
         ),
         Evento::Tocando { .. } => "tocando do outro lado".into(),
         Evento::Pbx {

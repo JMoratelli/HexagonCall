@@ -39,6 +39,7 @@ const ICONS = {
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
   signal: '<path d="M4 20v-3M9 20v-7M14 20V9M19 20V5"/>',
   caret: '<path d="m6 9 6 6 6-6"/>',
+  bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
   star: '<path d="m12 2.5 2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95Z"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
@@ -638,7 +639,7 @@ function formHTML () {
     (f.erro ? '<div class="erro" role="alert">' + esc(f.erro) + '</div>' : '') +
     '<div class="acoes"><button type="button" class="btn" data-act="form-cancela">Cancelar</button><button type="submit" class="btn prim"' + (f.salvando ? ' disabled' : '') + '>' + (f.salvando ? 'Salvando…' : 'Salvar') + '</button></div></form>'
 }
-const SECOES = [['contas', 'Contas', 'user'], ['audio', 'Áudio', 'mic'], ['toques', 'Toques e sons', 'bell'], ['aparencia', 'Aparência', 'sun'], ['janela', 'Janela', 'janela'], ['sobre', 'Sobre', 'info']]
+const SECOES = [['contas', 'Contas', 'user'], ['audio', 'Áudio', 'mic'], ['toques', 'Toques e sons', 'bell'], ['automacoes', 'Automações', 'bot'], ['aparencia', 'Aparência', 'sun'], ['janela', 'Janela', 'janela'], ['sobre', 'Sobre', 'info']]
 // ocultaConfig = 1 no preferencias.toml (27/11, para instalar em massa): Contas, Toques e sons e Janela somem, e em
 // Audio fica so o primeiro bloco. Quem administra muda o resto no arquivo (o Rust tambem recusa pela tela). Sem
 // conta nenhuma, Contas fica: a primeira configuracao (o ramal e a senha) faz parte da instalacao.
@@ -671,7 +672,7 @@ const contaComProblema = () => state.contas.some(c => c.registro === 'falhou' ||
 function renderAjustes () {
   const vistas = secoesVistas()
   const sec = state.secao = vistas.some(s => s[0] === state.secao) ? state.secao : vistas[0][0]
-  const secoes = { contas: secContas, audio: secAudio, toques: secToques, aparencia: secAparencia, janela: secJanela, sobre: secSobre }
+  const secoes = { contas: secContas, audio: secAudio, toques: secToques, automacoes: secAutomacoes, aparencia: secAparencia, janela: secJanela, sobre: secSobre }
   // Redesenhar a mesma secao (um botao la embaixo) nao volta para o topo.
   const antes = $('#cfgpane'), rolagem = antes && antes.dataset.sec === sec ? antes.scrollTop : 0
   $('#content').innerHTML = '<div class="cfg"><nav class="cfgnav" aria-label="Seções das configurações">' +
@@ -793,6 +794,22 @@ function secToques () {
     grupo('Sons da janela',
       item('Estilo', 'Chamando, teclas, fim da ligação e mensagem.', msegHTML('sons', p.sons || 'modernos', [['modernos', 'Modernos'], ['classicos', 'Clássicos']], 'Estilo dos sons') +
         '<button type="button" class="iconbtn sm" data-act="ouvir" data-v="chamando" aria-label="Ouvir o chamando" title="Ouvir o chamando">' + ic('play') + '</button>'))
+}
+// Automacoes (28/11, a aba do robozinho): o que o app faz sozinho. Por ora, atender sozinho; desligado de padrao,
+// porque abre o microfone sem ninguem tocar no app.
+function secAutomacoes () {
+  const p = state.prefs, modo = p.atenderSozinho || 'nunca', depois = String(p.atenderDepois == null ? 3 : p.atenderDepois)
+  const nota = {
+    nunca: '',
+    'quando-pedir': 'O PBX pede no convite da ligação, como num interfone: Call-Info com answer-after, Alert-Info de atendimento automático ou X-AUTOANSWER. No Asterisk, é o SIPAddHeader no plano de discagem.',
+    sempre: 'Toda ligação que chegar é atendida, com o microfone aberto. Use só onde isso é esperado, como numa mesa de atendimento com headset.'
+  }[modo] || ''
+  return cabeca('Automações', 'O que o app faz sozinho, sem ninguém tocar nele.') +
+    grupo('Atender sozinho',
+      // Em coluna: a explicacao e longa e os tres botoes nao cabem ao lado dela.
+      '<div class="item col"><div class="lb"><b>Atender sozinho</b>' + (nota ? '<small>' + nota + '</small>' : '') + '</div><div class="vl">' +
+        msegHTML('atender-sozinho', modo, [['nunca', 'Nunca'], ['quando-pedir', 'Quando o PBX pedir'], ['sempre', 'Sempre']], 'Atender sozinho') + '</div></div>' +
+      (modo === 'sempre' ? item('Depois de', 'Quanto tempo toca antes de atender.', msegHTML('atender-depois', depois, [['0', 'Na hora'], ['3', '3 s'], ['5', '5 s'], ['10', '10 s']], 'Atender depois de')) : ''))
 }
 function secAparencia () {
   const p = state.prefs
@@ -968,6 +985,9 @@ function recebe (a) {
       state.call = { id: a.id, kind: 'incoming', r: a.ramal, conta: a.conta }
       state.panel = 'call' // o toque, o telefone toca (no alto-falante escolhido ou em todos)
       if (state.view === 'chamadas') renderLeft(); renderStrip()
+      break
+    case 'atendeu-sozinho':
+      if (state.call && state.call.id === a.id) toast('Atendida sozinha (Ajustes → Automações).')
       break
     case 'tocando':
       if (daChamada(a.id) && !state.call.tocando) { state.call.tocando = true; SONS.chamando(); if (state.view === 'chamadas') renderLeft(); renderStrip() }
@@ -1291,6 +1311,8 @@ document.addEventListener('click', async e => {
       try { await invoke('ouve_toque', { toque: v }) } catch (err) { toast('Não tocou: ' + erroDe(err)) }
       b.disabled = false; break
     case 'sons': state.prefs.sons = v; salvaPrefs(); renderView(); break
+    case 'atender-sozinho': state.prefs.atenderSozinho = v; salvaPrefs(); renderView(); break
+    case 'atender-depois': state.prefs.atenderDepois = Number(v); salvaPrefs(); renderView(); break
     case 'ouvir':
       if (state.call) { toast('Durante a ligação, não.'); break }
       SONS[v](); setTimeout(paraSom, state.prefs.sons === 'classicos' ? 1200 : 1600); break

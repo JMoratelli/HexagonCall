@@ -45,6 +45,7 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Instalação em massa: `ocultaConfig = 1` tira da tela as contas e quase todas as opções, que vêm dos arquivos | na janela |
 | Perdidas à vista: o ponto vermelho no ícone da bandeja (com quantas na dica), o número na barra de tarefas e o aviso com "Ligar de volta", um por número; zeram quando alguém mexe na tela em Chamadas. No histórico, as perdidas repetidas do mesmo número viram uma linha com o selo de quantas foram | na janela, com um PBX falso; o aviso e o sobreposto do Windows ainda não vistos no Windows |
 | Fila, grupo de ramais e siga-me sem "Offline": o PBX manda para a fila o mesmo "Not online" do aparelho desligado, então o número que tocou com a presença Offline deixa de mostrar Offline (`sem-presenca.txt`) | nos testes locais |
+| Automações (a aba do robozinho em Ajustes): atender sozinho, nunca (o padrão), quando o PBX pede no convite (o interfone: `Call-Info` com `answer-after`, `Alert-Info` de atendimento automático ou `X-AUTOANSWER`) ou sempre, depois de alguns segundos | na janela |
 | Qualidade da ligação ao vivo: três barras com a nota (MOS pelo E-model do G.711, como no MicroSIP e no GOnnect), da perda e da variação do que chega e da resposta do PBX a uma sonda de 2 em 2 s | ligação boa no PBX (28/11); numa rede ruim, ainda não |
 | Efeitos de chamada no padrão da colmeia: o favo em volta de quem liga, as ondas enquanto toca, o favo respirando com a voz do outro lado (e a sua no botão Mudo), o fim e a ligação que caiu | na janela |
 | Status no alto da janela: Disponível ou Não perturbe (recusa como ocupado, 486; fica no histórico), a conexão de cada conta e o Reconectar | na janela, com um PBX falso |
@@ -119,7 +120,8 @@ Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-c
   `abrirComOSistema = 1` liga o abrir com o sistema a cada vez que o app abre, e `0` desliga. `permitirNaoPerturbe = 0`
   tira o "Não perturbe" do botão de status (vale com ou sem `ocultaConfig`). O toque sai no alto-falante da voz; em
   todos com `toqueEmTodos = 1`, ou num só com `altoFalanteToque = "<id>"` (o id muda de computador para computador:
-  melhor escolher na tela).
+  melhor escolher na tela). `atenderSozinho = "quando-pedir"` (ou `"sempre"`, com `atenderDepois = 3` segundos) liga
+  o atender sozinho; o padrão é `"nunca"`.
 
 Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao abrir, o app acrescenta no fim do
 `preferencias.toml` as chaves que faltam, no valor padrão (`ocultaConfig = 0`), para mostrar o que dá para mudar; só

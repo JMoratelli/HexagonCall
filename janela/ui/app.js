@@ -39,6 +39,7 @@ const ICONS = {
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
   signal: '<path d="M4 20v-3M9 20v-7M14 20V9M19 20V5"/>',
   caret: '<path d="m6 9 6 6 6-6"/>',
+  star: '<path d="m12 2.5 2.94 5.96 6.56.95-4.75 4.63 1.12 6.54L12 17.5l-5.87 3.08 1.12-6.54L2.5 9.41l6.56-.95Z"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -69,7 +70,7 @@ const state = {
   open: null, cq: '', drafts: {}, naoLidas: {},
   form: null, remover: null, devices: null, devErro: null, autostart: null,
   grav: null, retencao: null, ouvindo: null,
-  sel: null, linhas: [], fim: null, apelidos: {}, presencas: {}, editaNome: null,
+  sel: null, linhas: [], fim: null, apelidos: {}, favoritos: [], presencas: {}, editaNome: null,
   // A atualizacao: versao instalada, se este sistema atualiza sozinho, a release achada e a fase
   // (disponivel, baixando, instalando, erro). "Depois" esconde aquela versao por um dia.
   versao: '', atualizaSozinho: false, atu: null, atuDepois: null, procurando: false
@@ -591,8 +592,13 @@ function comPresenca (d, size) {
 function renderDlist () {
   const el = $('#dlist'); if (!el) return
   const q = norm(state.rq.trim())
-  const lista = conhecidos().filter(d => !q || norm(d.n).includes(q) || d.r.includes(q))
+  const casa = d => !q || norm(d.n).includes(q) || d.r.includes(q)
+  // Os favoritos (a estrela, 28/11) no topo, na ordem do favoritos.txt; os outros embaixo, os mais recentes primeiro.
+  const favs = new Set(state.favoritos)
+  const fixados = state.favoritos.map(pessoa).filter(casa)
+  const lista = conhecidos().filter(d => !favs.has(d.r) && casa(d))
   const linha = d => {
+    const fav = favs.has(d.r)
     const p = PRESENCA[state.presencas[d.r]]
     if (state.editaNome === d.r) {
       return '<div class="drow editando">' + comPresenca(d) + '<div class="tx"><input class="nome-ed" id="nome-ed" maxlength="60" value="' + esc(state.apelidos[d.r] || (d.conhecido ? d.n : '')) + '" placeholder="Nome para o ' + esc(d.r) + '" aria-label="Nome do ramal ' + esc(d.r) + '">' +
@@ -601,12 +607,15 @@ function renderDlist () {
     }
     return '<div class="drow">' + comPresenca(d) + '<div class="tx"><b>' + esc(d.n) + '</b><small>' + (p ? '<span class="pres" style="--c:' + p[1] + '">' + p[0] + '</span>' : '') + (d.conhecido ? esc(d.r) : 'sem nome ainda') + '</small></div>' +
       '<span class="rnum">' + esc(d.r) + '</span><div class="acts">' +
+      '<button type="button" class="iconbtn sm estrela" data-act="favorito" data-v="' + esc(d.r) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Tirar ' + esc(d.n) + ' dos favoritos' : 'Fixar ' + esc(d.n) + ' no topo') + '" title="' + (fav ? 'Tirar dos favoritos' : 'Fixar no topo') + '">' + ic('star') + '</button>' +
       '<button type="button" class="iconbtn sm" data-act="nome-edita" data-v="' + esc(d.r) + '" aria-label="Editar o nome de ' + esc(d.n) + '" title="Editar o nome">' + ic('edit') + '</button>' +
       '<button type="button" class="iconbtn sm go" data-act="call" data-v="' + esc(d.r) + '" aria-label="Ligar para ' + esc(d.n) + '" title="Ligar">' + ic('phone') + '</button><button type="button" class="iconbtn sm" data-act="msg" data-v="' + esc(d.r) + '" aria-label="Mensagem para ' + esc(d.n) + '" title="Mensagem">' + ic('chat') + '</button></div></div>'
   }
   const v = state.rq.trim()
-  let html = lista.map(linha).join('')
-  if (v && ehNumero(v) && !lista.some(d => d.r === v)) html = linha({ r: v, n: 'Ramal ' + v, conhecido: false, h: hue(v) }) + html
+  const sep = t => '<div class="dsep">' + t + '</div>'
+  let html = fixados.length ? sep('Favoritos') + fixados.map(linha).join('') + (lista.length ? sep('Recentes') : '') : ''
+  html += lista.map(linha).join('')
+  if (v && ehNumero(v) && !lista.some(d => d.r === v) && !fixados.some(d => d.r === v)) html = linha({ r: v, n: 'Ramal ' + v, conhecido: false, h: hue(v) }) + html
   el.innerHTML = html || (q ? '<div class="empty"><b>Ninguém com essa busca</b><span>Digite o número do ramal para ligar ou mandar mensagem.</span></div>' : '<div class="empty"><b>Ninguém por aqui ainda</b><span>Ligue ou mande uma mensagem pela aba Chamadas ou Conversas.</span></div>')
   const i = $('#nome-ed'); if (i) { i.focus(); i.select() }
 }
@@ -920,7 +929,7 @@ const SONS = {
 function aplica (e) {
   state.contas = e.contas; state.prefs = e.preferencias; state.erroPrefs = e.erroPreferencias; state.temChaveiro = e.temChaveiro; state.pasta = e.pasta
   state.hist = e.historico; state.convs = e.conversas; state.toques = e.toques || []
-  state.apelidos = e.apelidos || {}; state.presencas = e.presencas || {}; state.missedNew = e.perdidas || 0
+  state.apelidos = e.apelidos || {}; state.favoritos = e.favoritos || []; state.presencas = e.presencas || {}; state.missedNew = e.perdidas || 0
   if (e.chamada && !state.call) {
     const c = e.chamada
     state.call = { id: c.id, kind: c.atendida ? 'active' : c.entrada ? 'incoming' : 'outgoing', r: c.ramal, t0: c.desde * 1000, gravando: c.gravando }
@@ -1262,6 +1271,14 @@ document.addEventListener('click', async e => {
     }
     case 'nome-edita': state.editaNome = v; renderDlist(); break
     case 'nome-nao': state.editaNome = null; renderDlist(); break
+    case 'favorito': {
+      const sim = b.getAttribute('aria-pressed') !== 'true'
+      try { state.favoritos = await invoke('favorita', { ramal: v, sim }) } catch (err) { toast('Não salvei: ' + erroDe(err)) }
+      renderDlist()
+      // O foco segue a estrela do mesmo numero (a linha mudou de lugar).
+      const e = document.querySelector('[data-act="favorito"][data-v="' + CSS.escape(v) + '"]'); if (e) e.focus()
+      break
+    }
     case 'nome-sim': {
       const i = $('#nome-ed'), nome = i ? i.value : ''
       try { state.apelidos = await invoke('salva_nome', { ramal: v, nome }); state.editaNome = null; toast(nome.trim() ? 'Nome salvo.' : 'Nome tirado.') } catch (err) { toast('Não salvei: ' + erroDe(err)) }

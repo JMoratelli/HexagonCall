@@ -789,6 +789,64 @@ impl Guarda {
         Ok(true)
     }
 
+    // ---- Favoritos (Ramais, a estrela; pedido de 28/11) ----
+
+    /// Os numeros fixados no topo de Ramais, na ordem do arquivo. Um por linha
+    /// em `favoritos.txt`: da para deixar pronto na instalacao.
+    pub fn favoritos(&self) -> Vec<String> {
+        let mut vistos = BTreeSet::new();
+        le_texto(&self.arquivo("favoritos.txt"))
+            .map(|t| {
+                t.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .filter(|l| vistos.insert((*l).to_string()))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Fixa (no fim) ou tira um numero; o resto do arquivo, escrito a mao ou
+    /// nao, fica como esta. Devolve todos.
+    pub fn marca_favorito(&self, ramal: &str, sim: bool) -> Result<Vec<String>, String> {
+        let ramal = ramal.trim();
+        if ramal.is_empty()
+            || ramal.chars().count() > 40
+            || ramal.chars().any(|c| c.is_control() || c == '#')
+        {
+            return Err("número inválido".into());
+        }
+        let _vez = self.trava_escrita();
+        let caminho = self.arquivo("favoritos.txt");
+        let texto = match le_texto(&caminho) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from(
+                "# Numeros fixados no topo de Ramais (a estrela), na ordem em que aparecem.\n\
+                 # Um por linha; da para deixar pronto na instalacao.\n",
+            ),
+            Err(e) => return Err(format!("{}: {e}", caminho.display())),
+        };
+        let ja = texto.lines().any(|l| l.trim() == ramal);
+        if sim && !ja {
+            let mut novo = texto;
+            if !novo.is_empty() && !novo.ends_with('\n') {
+                novo.push('\n');
+            }
+            novo.push_str(ramal);
+            novo.push('\n');
+            grava_inteiro(&caminho, &novo, false)?;
+        } else if !sim && ja {
+            let novo: String = texto
+                .lines()
+                .filter(|l| l.trim() != ramal)
+                .flat_map(|l| [l, "\n"])
+                .collect();
+            grava_inteiro(&caminho, &novo, false)?;
+        }
+        Ok(self.favoritos())
+    }
+
     pub fn conversas(&self) -> Vec<ItemConversa> {
         self.linhas("conversas.txt")
             .filter_map(|c| {
@@ -1370,6 +1428,27 @@ mod testes {
         let texto = fs::read_to_string(g.pasta().join("historico.txt")).unwrap();
         assert!(texto.starts_with("# quando"), "o cabecalho fica");
         assert!(g.exclui_historico(&[ninguem]).unwrap().itens.is_empty());
+    }
+
+    #[test]
+    fn favoritos_vao_e_voltam_sem_mexer_no_que_foi_escrito_a_mao() {
+        let g = Guarda::em(&pasta_de_teste("favoritos"));
+        assert!(g.favoritos().is_empty());
+        assert_eq!(g.marca_favorito(" 1002 ", true).unwrap(), ["1002"]);
+        assert_eq!(g.marca_favorito("1005", true).unwrap(), ["1002", "1005"]);
+        // Fixar de novo nao repete.
+        assert_eq!(g.marca_favorito("1002", true).unwrap(), ["1002", "1005"]);
+        let caminho = g.arquivo("favoritos.txt");
+        let mut texto = std::fs::read_to_string(&caminho).unwrap();
+        texto.push_str("# a recepcao\n1007\n1005\n");
+        std::fs::write(&caminho, texto).unwrap();
+        assert_eq!(g.favoritos(), ["1002", "1005", "1007"]);
+        // Tirar leva todas as linhas do numero e deixa o comentario.
+        assert_eq!(g.marca_favorito("1005", false).unwrap(), ["1002", "1007"]);
+        let texto = std::fs::read_to_string(&caminho).unwrap();
+        assert!(texto.contains("# a recepcao\n1007\n"), "{texto}");
+        assert!(g.marca_favorito("10#2", true).is_err());
+        assert!(g.marca_favorito("", true).is_err());
     }
 
     #[test]

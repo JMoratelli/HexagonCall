@@ -249,6 +249,12 @@ fn nao_perturbe(t: Tel<'_>, sim: bool) -> Result<Estado, String> {
     Ok(t.estado())
 }
 
+/// Fixa (`sim`) ou tira um numero do topo de Ramais. Devolve todos.
+#[tauri::command]
+fn favorita(t: Tel<'_>, ramal: String, sim: bool) -> Result<Vec<String>, String> {
+    t.favorita(&ramal, sim)
+}
+
 /// O nome de um ramal, dado em Ramais (vazio tira). Devolve todos.
 #[tauri::command]
 fn salva_nome(
@@ -664,6 +670,7 @@ fn main() -> std::process::ExitCode {
             salva_preferencias,
             exclui_historico,
             salva_nome,
+            favorita,
             nao_perturbe,
             gravacoes,
             gravacoes_mais_velhas,

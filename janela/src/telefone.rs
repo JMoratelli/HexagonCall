@@ -241,6 +241,8 @@ pub struct Estado {
     pub toques: Vec<ToqueVista>,
     /// Os nomes dados aos ramais aqui (Ramais, o lapis).
     pub apelidos: std::collections::BTreeMap<String, String>,
+    /// Os numeros fixados no topo de Ramais (`favoritos.txt`).
+    pub favoritos: Vec<String>,
     /// Ramal -> livre, ocupado, tocando, offline, desconhecida.
     pub presencas: HashMap<String, &'static str>,
     /// As perdidas que ninguem viu ainda (o numero em Chamadas, no menu).
@@ -448,8 +450,33 @@ impl Telefone {
         self.guarda.grava_nome(ramal, nome)
     }
 
-    /// Assina a presenca dos ramais conhecidos (historico e conversas, os mais
-    /// recentes primeiro) pela conta principal, cada um uma vez por `Ua`.
+    /// Fixa ou tira um numero do topo de Ramais; devolve todos. O fixado ganha
+    /// a presenca na hora (os favoritos vem antes dos outros nas assinaturas).
+    pub fn favorita(self: &Arc<Self>, ramal: &str, sim: bool) -> Result<Vec<String>, String> {
+        let favoritos = self.guarda.marca_favorito(ramal, sim)?;
+        if sim {
+            let principal = {
+                let linhas = trava(&self.linhas);
+                linhas
+                    .iter()
+                    .find(|l| l.conta.principal && l.registro == EstadoRegistro::Registrado)
+                    .or_else(|| {
+                        linhas
+                            .iter()
+                            .find(|l| l.registro == EstadoRegistro::Registrado)
+                    })
+                    .map(|l| l.conta.id())
+            };
+            if let Some(conta) = principal {
+                self.assina_novo(&conta, ramal.trim());
+            }
+        }
+        Ok(favoritos)
+    }
+
+    /// Assina a presenca dos favoritos e dos ramais conhecidos (historico e
+    /// conversas, os mais recentes primeiro) pela conta principal, cada um uma
+    /// vez por `Ua`.
     async fn assina_presencas(self: Arc<Self>, conta: String, novos: Option<Vec<String>>) {
         let (ua, meus, ja) = {
             let linhas = trava(&self.linhas);
@@ -482,7 +509,11 @@ impl Telefone {
                 )
                 .collect();
             quem.sort_by_key(|q| std::cmp::Reverse(q.0));
-            quem.into_iter().map(|(_, r)| r).collect()
+            self.guarda
+                .favoritos()
+                .into_iter()
+                .chain(quem.into_iter().map(|(_, r)| r))
+                .collect()
         });
         let mut vistos = HashSet::new();
         let ramais: Vec<String> = candidatos
@@ -789,6 +820,7 @@ impl Telefone {
             preferencias,
             erro_preferencias,
             apelidos: self.guarda.nomes(),
+            favoritos: self.guarda.favoritos(),
             presencas: trava(&self.presencas)
                 .iter()
                 .map(|(r, p)| (r.clone(), self.presenca_vista(r, *p)))

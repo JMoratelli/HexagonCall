@@ -317,6 +317,11 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .drow .acts { display: flex; gap: 2px; }
 .drow .iconbtn { border-color: transparent; background: none; }
 .drow .iconbtn:hover { background: var(--card); }
+/* Favoritos (28/11): o titulo das duas partes e a estrela, cheia quando fixado */
+.dsep { margin: 10px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-fg); }
+.dsep:first-child { margin-top: 4px; }
+.drow .estrela[aria-pressed="true"] { color: var(--warn); }
+.drow .estrela[aria-pressed="true"] .ic { fill: currentColor; }
 
 /* ---- Configurações ---- */
 .cfgwrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }

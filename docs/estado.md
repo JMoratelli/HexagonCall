@@ -255,6 +255,11 @@ dele: a próxima versão só sai com tudo pronto.
   `altoFalanteToque` guarda o escolhido; um que foi desconectado toca no padrão do sistema (`som::escolhe`), e a tela
   diz "Um que não está conectado". "Volume máximo enquanto toca" vale para qualquer escolha.
 
+- **Favoritos em Ramais** (pedido dele, 28/11): a estrela em cada linha fixa o número no topo, sob "Favoritos", na
+  ordem do `favoritos.txt` (um por linha; dá para deixar pronto na instalação, e a estrela não mexe no que foi
+  escrito à mão); os outros ficam sob "Recentes". A presença dos favoritos é assinada antes da dos recentes (o limite
+  é de 50 por conta) e na hora em que se fixa. Conferido na tela com o PBX falso.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

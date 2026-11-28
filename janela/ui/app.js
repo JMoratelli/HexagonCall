@@ -303,7 +303,8 @@ function alertaQualidade (q) {
   if (!q || q.nivel === 3 || !q.culpa) return ''
   const [titulo, texto] = q.culpa === 'aqui'
     ? ['Sua conexão com o PBX está instável', (q.pbxMs == null ? 'O PBX deixou de responder em alguns momentos.' : 'O PBX está levando ' + q.pbxMs + ' ms para responder.') + ' Wi-Fi fraco ou rede ocupada aqui.']
-    : ['O áudio está chegando picotado', 'Sua conexão com o PBX está boa' + (q.pbxMs == null ? '' : ' (' + q.pbxMs + ' ms)') + ': o problema é do outro lado' + (q.perda ? ', que está perdendo ' + q.perda + '% do áudio' : '') + '.']
+    : ['O áudio está chegando picotado', (q.perda ? 'Falta ' + q.perda + '% do áudio que chega' : q.variacaoMs >= 40 ? 'O áudio chega irregular (variação de ' + q.variacaoMs + ' ms)' : 'O áudio parou de chegar por alguns segundos') +
+      ', e o PBX responde bem' + (q.pbxMs == null ? '' : ' (' + q.pbxMs + ' ms)') + ': o problema provavelmente é do outro lado.']
   return '<div class="alerta" role="status" id="cp-qualidade">' + ic('signal') + '<div><b>' + titulo + '</b><span>' + texto + '</span></div></div>'
 }
 function mostraQualidade (a) {

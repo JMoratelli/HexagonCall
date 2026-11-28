@@ -244,8 +244,14 @@ dele: a próxima versão só sai com tudo pronto.
   pacotes, bem longe dos limites (o *43, o teste de eco de outros PBX, ali é "número não é válido": só 4 s de
   áudio). Ligação boa de 90 s (28/11), para um celular no Wi-Fi e pela VPN, com música tocando do outro lado: todas
   as janelas no nível 3, perda 0%, variação de 4 a 12 ms, sonda de 38 a 50 ms; a música chegou sem buraco. Os
-  limites ficam como estão: o fraco começa três a quatro vezes acima de uma ligação boa. **Falta** ver o aviso de
-  verdade: o "do outro lado" (o celular longe do Wi-Fi) e o "daqui" (esta ponta no Wi-Fi ruim).
+  limites ficam como estão: o fraco começa três a quatro vezes acima de uma ligação boa. O aviso numa rede ruim de
+  verdade (o celular longe do Wi-Fi, esta ponta num Wi-Fi fraco) fica para depois: a versão sai sem ele (28/11).
+  Pesquisa nos softphones livres (28/11, no código): nenhum diz de quem é o problema. O GOnnect e o MicroSIP
+  calculam um MOS pelo E-model simplificado com o RTCP (ícone de três níveis; o GOnnect com transmissão e recepção
+  no popup), o Linphone dá uma nota de 0 a 5 com a perda, a variação e o RTT do RTCP, e o Blink, gráficos de perda e
+  RTT. Achado que mudou o texto: perda no que chega com a sonda boa não prova que é do outro lado (pode ser a
+  descida do PBX para cá, e 5 sondas em 10 s quase não enxergam 5% de perda); o aviso passou a dizer "provavelmente
+  é do outro lado". Próximo passo: o RTCP (item 5 dos próximos passos).
 
 ## Backlog do Windows
 
@@ -465,3 +471,10 @@ aberto:
    mesmo motor (rede pelo ureq desde a 1.1.1; até a 1.1.0, pelo libsoup do WebKitGTK): a nova toma o lugar do arquivo da que está rodando e abre quando a
    velha sai; a nova e a anterior ficam em `~/.cache/hexagon-call`. Rodando de uma AppImage, o app põe o próprio atalho
    no menu (`janela/src/atalho.rs`), a menos que o Gear Lever ou o AppImageLauncher já tenham posto o deles.
+5. **RTCP na qualidade da ligação** (pesquisa de 28/11): o Asterisk do chan_sip já manda, sem mudar o SDP, um
+   relatório a cada 5 s para a porta do RTP + 1 (`rtcpinterval`): o RR diz como o nosso áudio chega a ele (a perda e
+   a variação da subida) e o SR, quantos pacotes ele mandou (a perda da descida é isso menos o que chegou). Com os
+   dois, o "daqui" e o "do outro lado" deixam de ser palpite, e nasce o aviso que falta: "o outro lado está te
+   ouvindo picotado". Mandando o nosso SR, o RR dele traz LSR/DLSR, e sai o RTT pelo caminho do áudio. Reimplementar
+   as ideias (o mediastreamer2 do Linphone é AGPL), sem copiar código. Falta conferir numa ligação de verdade que o
+   RTCP dele chega até aqui.

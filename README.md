@@ -38,12 +38,12 @@ Feito em Rust, para Linux e Windows, e testado com o Asterisk.**
 
 </div>
 
----
+## Hexagon Call in English
 
-**In English:** Hexagon Call is a SIP softphone for the desktop, made for company PBXs (built and tested with
-Asterisk): calls with hold, transfer and three-way conference, messages, extension presence, call recording and
-auto-updates, on Linux (AppImage) and Windows. The interface follows the system language, English or Portuguese.
-Get it from the [releases](https://github.com/JMoratelli/HexagonCall/releases); screenshots in English are in
+Hexagon Call is a SIP softphone for the desktop, made for company PBXs (built and tested with Asterisk): calls with
+hold, transfer and three-way conference, messages, extension presence, call recording and auto-updates, on Linux
+(AppImage) and Windows. The interface follows the system language, English or Portuguese. Get it from the
+[releases](https://github.com/JMoratelli/HexagonCall/releases); screenshots in English are in
 [docs/telas/en](docs/telas/en).
 
 ---

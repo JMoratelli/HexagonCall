@@ -337,6 +337,13 @@ dele: a próxima versão só sai com tudo pronto.
     cabeçalho no molde do ChamadoJá (logo clara e escura, selos, stack, links, os prints) e um resumo em inglês.
   - Empacotar a AppImage nesta máquina não funciona (o linuxdeploy pega a libgio do Insync em `/usr/lib/insync`):
     conferir pelo workflow Pacote à mão.
+  - Conferido antes de lançar (28/11): a AppImage do workflow Pacote à mão leva o atalho e a ficha, os dois validam, e
+    aberta com o locale C, sem rede (`unshare -rn`) e sem configuração, num KWin virtual, abre em inglês no cadastro
+    da primeira conta. **Versão 1.4.0 publicada** (28/11) e o PR no AppImageHub aberto:
+    https://github.com/AppImage/appimage.github.io/pull/12802 (`data/Hexagon_Call`, do fork JMoratelli). O teste do
+    robô passou de primeira (a janela, glibc 2.35); ficou só o aviso de nome do README, que lia "Instalar" (o
+    cabeçalho é imagem): o resumo em inglês ganhou o título "Hexagon Call in English", que o `check-names-agree.sh`
+    deles lê. Falta a aprovação de quem cuida do catálogo; depois, as releases novas entram sozinhas.
 
 ## Backlog do Windows
 

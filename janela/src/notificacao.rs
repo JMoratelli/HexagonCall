@@ -12,6 +12,7 @@
 //! instalador faz no atalho do Menu Iniciar (ver `windows::registra`).
 
 use crate::guarda::Flavor;
+use crate::idioma::tr;
 use crate::telefone::Telefone;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -47,9 +48,9 @@ impl Notificacoes {
             *n
         };
         let titulo = if n == 1 {
-            "Ligação perdida".to_string()
+            tr("Ligação perdida").to_string()
         } else {
-            format!("{n} ligações perdidas")
+            crate::idioma::ligacoes_perdidas(n)
         };
         self.sistema
             .perdida(app, ramal, &titulo, &quem(ramal, nome));
@@ -156,6 +157,7 @@ fn responde_mensagem(app: &AppHandle, ramal: &str, acao: &str) {
 mod sistema {
     use super::{responde, responde_mensagem, responde_perdida};
     use crate::guarda::Flavor;
+    use crate::idioma::tr;
     #[cfg(all(unix, not(target_os = "macos")))]
     use notify_rust::Hint;
     use notify_rust::{Notification, Timeout, Urgency};
@@ -192,8 +194,8 @@ mod sistema {
                 .summary(titulo)
                 .body(quem)
                 .icon("call-missed")
-                .action("default", "Abrir")
-                .action("ligar", "Ligar de volta")
+                .action("default", tr("Abrir"))
+                .action("ligar", tr("Ligar de volta"))
                 .urgency(Urgency::Normal);
             #[cfg(all(unix, not(target_os = "macos")))]
             n.hint(Hint::Category("call.unanswered".into()))
@@ -240,12 +242,12 @@ mod sistema {
         pub fn chegando(&self, app: &AppHandle, id: &str, quem: &str, ramal: &str) {
             let mut n = Notification::new();
             n.appname(self.titulo)
-                .summary(&format!("Ligação de {quem}"))
-                .body(&format!("{ramal} · chamando você"))
+                .summary(&format!("{} {quem}", tr("Ligação de")))
+                .body(&format!("{ramal} · {}", tr("chamando você")))
                 .icon("call-start")
-                .action("default", "Abrir")
-                .action("recusar", "Recusar")
-                .action("atender", "Atender")
+                .action("default", tr("Abrir"))
+                .action("recusar", tr("Recusar"))
+                .action("atender", tr("Atender"))
                 .urgency(Urgency::Critical)
                 .timeout(Timeout::Never);
             // Categoria e "sem o som da notificacao" sao do padrao do Linux
@@ -282,8 +284,8 @@ mod sistema {
                 .summary(quem)
                 .body(corpo)
                 .icon("mail-message-new")
-                .action("default", "Abrir")
-                .action("responder", "Responder")
+                .action("default", tr("Abrir"))
+                .action("responder", tr("Responder"))
                 .urgency(Urgency::Normal);
             // O som e o do app (o de mensagem), nao o da notificacao.
             #[cfg(all(unix, not(target_os = "macos")))]
@@ -349,6 +351,7 @@ mod sistema {
 mod sistema {
     use super::{responde, responde_perdida};
     use crate::guarda::Flavor;
+    use crate::idioma::tr;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -590,9 +593,13 @@ mod sistema {
             )
         });
         format!(
-            r#"<toast scenario="incomingCall" launch="abrir"><visual><binding template="ToastGeneric"><text>Ligação de {}</text><text>{} · chamando você</text>{imagem}</binding></visual><actions><action content="Recusar" arguments="recusar"/><action content="Atender" arguments="atender"/></actions><audio silent="true"/></toast>"#,
+            r#"<toast scenario="incomingCall" launch="abrir"><visual><binding template="ToastGeneric"><text>{} {}</text><text>{} · {}</text>{imagem}</binding></visual><actions><action content="{}" arguments="recusar"/><action content="{}" arguments="atender"/></actions><audio silent="true"/></toast>"#,
+            tr("Ligação de"),
             escapa(quem),
-            escapa(ramal)
+            escapa(ramal),
+            tr("chamando você"),
+            tr("Recusar"),
+            tr("Atender")
         )
     }
 
@@ -606,9 +613,10 @@ mod sistema {
             )
         });
         format!(
-            r#"<toast launch="abrir"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text>{imagem}</binding></visual><actions><action content="Ligar de volta" arguments="ligar"/></actions><audio silent="true"/></toast>"#,
+            r#"<toast launch="abrir"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text>{imagem}</binding></visual><actions><action content="{}" arguments="ligar"/></actions><audio silent="true"/></toast>"#,
             escapa(titulo),
-            escapa(quem)
+            escapa(quem),
+            tr("Ligar de volta")
         )
     }
 

@@ -18,6 +18,7 @@ mod atualizador;
 mod aumid;
 mod gravacao;
 mod guarda;
+mod idioma;
 mod musica;
 mod notificacao;
 mod perdidas;
@@ -536,11 +537,11 @@ fn bandeja(app: &tauri::App, flavor: Flavor) -> tauri::Result<()> {
     let abrir = MenuItem::with_id(
         app,
         "abrir",
-        format!("Abrir o {}", titulo(flavor)),
+        idioma::abrir_o(titulo(flavor)),
         true,
         None::<&str>,
     )?;
-    let sair = MenuItem::with_id(app, "sair", "Sair", true, None::<&str>)?;
+    let sair = MenuItem::with_id(app, "sair", idioma::tr("Sair"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&abrir, &PredefinedMenuItem::separator(app)?, &sair])?;
     let icone = icone_do_flavor(app.handle(), flavor)
         .ok_or_else(|| tauri::Error::InvalidIcon(std::io::Error::other("sem icone")))?;
@@ -594,6 +595,7 @@ fn main() -> std::process::ExitCode {
     };
     let na_bandeja = std::env::args().any(|a| a == "--bandeja");
     let preferencias = guarda.preferencias();
+    idioma::escolhe(preferencias.idioma);
     let flavor = preferencias.flavor;
     let abrir_pelo_arquivo = preferencias
         .abrir_com_o_sistema

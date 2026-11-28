@@ -232,6 +232,8 @@ pub struct ToqueVista {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Estado {
+    /// O idioma da tela ("pt" ou "en"): em ingles, a `ui/idioma.js` traduz.
+    pub idioma: crate::idioma::Idioma,
     pub contas: Vec<ContaVista>,
     pub chamada: Option<ChamadaVista>,
     pub historico: Vec<ItemHistorico>,
@@ -837,6 +839,7 @@ impl Telefone {
                 gravando: c.gravacao.is_some(),
             });
         Estado {
+            idioma: crate::idioma::atual(),
             contas: self.contas_vistas(),
             chamada,
             historico: self.historico(),

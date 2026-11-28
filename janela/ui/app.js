@@ -74,14 +74,16 @@ const state = {
   sel: null, linhas: [], fim: null, apelidos: {}, favoritos: [], presencas: {}, editaNome: null,
   // A atualizacao: versao instalada, se este sistema atualiza sozinho, a release achada e a fase
   // (disponivel, baixando, instalando, erro). "Depois" esconde aquela versao por um dia.
-  versao: '', atualizaSozinho: false, atu: null, atuDepois: null, procurando: false
+  versao: '', atualizaSozinho: false, atu: null, atuDepois: null, procurando: false,
+  // "pt" ou "en" (o do sistema, vindo do telefone): em ingles, o tradutor da idioma.js troca os textos.
+  idioma: 'pt'
 }
 
 // ---- Pequenos pedacos ----
 const fmt = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x }
 const hora = t => new Date(t * 1000).toTimeString().slice(0, 5)
 const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios)
-const tamanho = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: b < 1e8 ? 1 : 0 }) + ' MB'
+const tamanho = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 1e6).toLocaleString(state.idioma === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: b < 1e8 ? 1 : 0 }) + ' MB'
 const rotuloDias = d => d === 365 ? '1 ano' : d + ' dias'
 function dia (t) {
   const d = new Date(t * 1000), hoje = new Date()
@@ -89,6 +91,7 @@ function dia (t) {
   const dias = Math.round((zero(hoje) - zero(d)) / 86400000)
   if (dias === 0) return 'Hoje'
   if (dias === 1) return 'Ontem'
+  if (state.idioma === 'en') return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0')
 }
 const finePointer = () => matchMedia('(pointer: fine)').matches
@@ -547,7 +550,7 @@ function renderClist () {
   const list = threads().filter(([r]) => { const d = pessoa(r); return !q || norm(d.n).includes(q) || r.includes(q) })
   let html = list.map(([r, m]) => {
     const d = pessoa(r), n = state.naoLidas[r] || 0
-    const pv = m ? '<span>' + (m.recebida ? '' : 'Você: ') + esc(m.texto) + '</span>' : '<span>Conversa nova</span>'
+    const pv = m ? '<span>' + (m.recebida ? '' : 'Você: ') + '<bdi translate="no">' + esc(m.texto) + '</bdi></span>' : '<span>Conversa nova</span>'
     return '<button type="button" class="citem' + (n ? ' unread' : '') + '" data-act="open" data-v="' + esc(r) + '"' + (r === state.open ? ' aria-current="true"' : '') + '>' + av(d) +
       '<span class="tx"><span class="nm">' + esc(d.n) + '</span><span class="pv">' + pv + '</span></span>' +
       '<span class="meta"><span>' + (m ? (dia(m.quando) === 'Hoje' ? hora(m.quando) : dia(m.quando)) : '') + '</span>' + (n ? '<span class="badge">' + n + '</span>' : '') + '</span></button>'
@@ -982,6 +985,8 @@ const SONS = {
 
 // ---- Avisos do telefone ----
 function aplica (e) {
+  state.idioma = e.idioma === 'en' ? 'en' : 'pt'
+  if (state.idioma === 'en') ligaTradutor()
   state.contas = e.contas; state.prefs = e.preferencias; state.erroPrefs = e.erroPreferencias; state.temChaveiro = e.temChaveiro; state.pasta = e.pasta
   state.hist = e.historico; state.convs = e.conversas; state.toques = e.toques || []
   state.apelidos = e.apelidos || {}; state.favoritos = e.favoritos || []; state.presencas = e.presencas || {}; state.missedNew = e.perdidas || 0

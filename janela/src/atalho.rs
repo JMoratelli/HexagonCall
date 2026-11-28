@@ -79,12 +79,14 @@ fn entrada(nome: &str, appimage: &Path, classe: &str) -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name={nome}\n\
-         Comment=Telefone SIP: ligações e mensagens pelo ramal\n\
+         Comment=SIP softphone: calls and messages over your extension\n\
+         Comment[pt]=Telefone SIP: ligações e mensagens pelo ramal\n\
          Exec=\"{exec}\"\n\
          Icon={ID}\n\
          Terminal=false\n\
          Categories=Network;Telephony;\n\
-         Keywords=telefone;ramal;sip;voip;ligação;\n"
+         Keywords=phone;extension;sip;voip;call;softphone;\n\
+         Keywords[pt]=telefone;ramal;sip;voip;ligação;softphone;\n"
     );
     if !classe.is_empty() {
         t.push_str(&format!("StartupWMClass={classe}\n"));

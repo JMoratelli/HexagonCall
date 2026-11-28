@@ -71,8 +71,7 @@ pub fn dica(flavor: Flavor, n: u32) -> String {
     let nome = crate::titulo(flavor);
     match n {
         0 => nome.to_string(),
-        1 => format!("{nome} · 1 ligação perdida"),
-        n => format!("{nome} · {n} ligações perdidas"),
+        n => format!("{nome} · {}", crate::idioma::ligacoes_perdidas(n)),
     }
 }
 

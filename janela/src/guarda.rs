@@ -179,6 +179,9 @@ pub struct Preferencias {
     /// setores que nao a teriam.
     #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
     pub permitir_nao_perturbe: bool,
+    /// So pelo arquivo: `"pt"` ou `"en"` fixa o idioma; sem ele, o do sistema
+    /// (`crate::idioma`).
+    pub idioma: Option<crate::idioma::Idioma>,
     /// So pelo arquivo (pedido de 27/11, para instalar em massa):
     /// `ocultaConfig = 1` tira da tela Contas, Toques e sons, Janela e, em
     /// Audio, tudo menos o primeiro bloco. O resto, quem administra muda aqui.
@@ -280,6 +283,7 @@ impl Preferencias {
                 abrir_com_o_sistema: self.abrir_com_o_sistema,
                 nao_perturbe: self.nao_perturbe,
                 permitir_nao_perturbe: self.permitir_nao_perturbe,
+                idioma: self.idioma,
                 ..tela
             }
         }
@@ -310,6 +314,7 @@ impl Default for Preferencias {
             voz_nitida: true,
             nao_perturbe: false,
             permitir_nao_perturbe: true,
+            idioma: None,
             oculta_config: false,
             abrir_com_o_sistema: None,
         }
@@ -1183,6 +1188,7 @@ mod testes {
             voz_nitida: true,
             nao_perturbe: true,
             permitir_nao_perturbe: false,
+            idioma: None,
             oculta_config: true,
             abrir_com_o_sistema: Some(true),
         };
@@ -1301,6 +1307,7 @@ mod testes {
             abrir_com_o_sistema: Some(false),
             nao_perturbe: true,
             permitir_nao_perturbe: false,
+            idioma: None,
             ..Preferencias::default()
         };
         let p = arquivo.com_o_que_a_tela_muda(tela.clone());
@@ -1328,6 +1335,7 @@ mod testes {
                 abrir_com_o_sistema: Some(true),
                 nao_perturbe: false,
                 permitir_nao_perturbe: true,
+                idioma: None,
                 ..tela
             }
         );

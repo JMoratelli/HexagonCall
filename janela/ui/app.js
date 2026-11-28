@@ -374,7 +374,7 @@ function callPanel (c) {
   }
   const conectou = recente('conectou', 900)
   const who = '<div class="cp-who">' + palco(d, 'fala', conectou) + '<b>' + esc(d.n) + '</b><small>' + esc(c.r) + '</small></div>'
-  const notas = (c.gravando ? ' · <b class="rec">gravando</b>' : '') + (c.held ? ' · <b>em espera</b>' : '') + (c.deles ? ' · <b>' + esc(primeiro(d)) + ' pôs em espera</b>' : '') + (c.muted ? ' · <b>mudo</b>' : '')
+  const notas = (state.conf ? ' · <b>conferência</b>' : '') + (c.gravando ? ' · <b class="rec">gravando</b>' : '') + (c.held ? ' · <b>em espera</b>' : '') + (c.deles ? ' · <b>' + esc(primeiro(d)) + ' pôs em espera</b>' : '') + (c.muted ? ' · <b>mudo</b>' : '')
   const outra = (c.alternativas || [])[0]
   const trocar = '<button type="button" class="btn sm" data-act="pick" data-k="microfoneLigacao" data-pop aria-haspopup="dialog" aria-expanded="false" title="Microfone">' + (outra ? 'Outro' : 'Trocar') + '</button>'
   let alerta = ''
@@ -403,9 +403,17 @@ function cartaoOutra (o, c) {
   }
   const noAr = c.kind === 'active' && c.id
   const tempo = o.t0 ? ' · <span id="outra-timer">' + fmt((Date.now() - o.t0) / 1000) + '</span>' : ''
+  const ele = esc(primeiro(d)), atual = esc(primeiro(pessoa(c.r)))
+  // Na conferencia (28/11): tirar so este, ou sair e deixar os dois conversando (a transferencia com consulta).
+  if (state.conf) {
+    return '<div class="outra conf">' + quem('Na conferência' + tempo) +
+      '<div class="acoes"><button type="button" class="btn sm" data-act="outra-desliga" title="Só ' + ele + ' sai da conferência">Desligar ' + ele + '</button>' +
+      '<button type="button" class="btn sm" data-act="junta" title="' + ele + ' e ' + atual + ' continuam conversando, e você sai">Sair e deixar os dois</button></div></div>'
+  }
   return '<div class="outra">' + quem((o.held ? 'Em espera' : 'Na linha') + tempo) +
-    (noAr ? '<div class="acoes"><button type="button" class="btn sm" data-act="alterna" title="Falar com ' + esc(primeiro(d)) + ' (' + esc(primeiro(pessoa(c.r))) + ' vai para a espera)">Alternar</button>' +
-      '<button type="button" class="btn sm prim" data-act="junta" title="Passar ' + esc(primeiro(d)) + ' para ' + esc(primeiro(pessoa(c.r))) + ' e sair das duas ligações">' + ic('transfer') + 'Transferir</button></div>' : '') + '</div>'
+    (noAr ? '<div class="acoes"><button type="button" class="btn sm" data-act="alterna" title="Falar com ' + ele + ' (' + atual + ' vai para a espera)">Alternar</button>' +
+      '<button type="button" class="btn sm" data-act="conferencia" title="Você, ' + ele + ' e ' + atual + ' na mesma conversa">Conferência</button>' +
+      '<button type="button" class="btn sm prim" data-act="junta" title="Passar ' + ele + ' para ' + atual + ' e sair das duas ligações">Transferir</button></div>' : '') + '</div>'
 }
 function dtmfPanel (c) {
   return '<div class="phead"><b>Teclado · ' + esc(primeiro(pessoa(c.r))) + '</b><span class="muted tab" id="cp-timer">' + fmt((Date.now() - c.t0) / 1000) + '</span></div>' +
@@ -1024,6 +1032,11 @@ function recebe (a) {
       state.panel = 'call' // o toque, o telefone toca (no alto-falante escolhido ou em todos)
       if (state.view === 'chamadas') renderLeft(); renderStrip()
       break
+    case 'conferencia':
+      state.conf = a.sim ? { a: a.a, b: a.b } : null
+      if (a.sim) { for (const x of [state.call, state.outra]) if (x) x.held = false; arrumaLigacoes() }
+      if (state.view === 'chamadas') renderLeft(); renderStrip()
+      break
     case 'segurada': {
       const x = daChamada(a.id) ? state.call : daOutra(a.id) ? state.outra : null
       if (!x) break
@@ -1255,9 +1268,12 @@ document.addEventListener('click', async e => {
     case 'hangup':
       if (!c) break
       if (!c.id) { toast('Ainda conectando, tente de novo em um instante.'); break }
+      // Na conferencia, o Desligar de baixo encerra as duas.
+      if (state.conf && state.outra) await acao('desliga', { id: state.outra.id }, 'Não desliguei')
       await acao('desliga', { id: c.id }, 'Não desliguei'); break
     case 'mute':
-      if (c && c.kind === 'active' && await acao('mudo', { id: c.id, sim: !c.muted }, 'Não mudei o mudo')) { c.muted = !c.muted; if (state.view === 'chamadas') renderLeft(); renderStrip() }
+      // Na conferencia o mudo e um so, das duas (o telefone cala o microfone na mesa).
+      if (c && c.kind === 'active' && await acao('mudo', { id: c.id, sim: !c.muted }, 'Não mudei o mudo')) { c.muted = !c.muted; if (state.conf && state.outra) state.outra.muted = c.muted; if (state.view === 'chamadas') renderLeft(); renderStrip() }
       break
     case 'consulta': {
       const t = state.dialT.trim()
@@ -1271,6 +1287,12 @@ document.addEventListener('click', async e => {
       break
     case 'outra-recusa':
       if (state.outra && state.outra.kind === 'incoming') { paraSom(); await acao('desliga', { id: state.outra.id }, 'Não recusei') }
+      break
+    case 'conferencia':
+      if (state.outra && state.outra.kind === 'active' && c && c.kind === 'active') await acao('conferencia', {}, 'A conferência não começou')
+      break
+    case 'outra-desliga':
+      if (state.outra) await acao('desliga', { id: state.outra.id }, 'Não desliguei')
       break
     case 'alterna':
       if (state.outra && state.outra.kind === 'active') await acao('alterna', { id: state.outra.id }, 'Não alternei')

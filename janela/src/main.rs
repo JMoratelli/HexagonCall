@@ -154,6 +154,12 @@ async fn transfere_para(t: Tel<'_>, id: String, consulta: String) -> Result<(), 
     t.transfere_para(&id, &consulta).await
 }
 
+/// Com duas ligacoes atendidas, a conferencia a tres.
+#[tauri::command]
+async fn conferencia(t: Tel<'_>) -> Result<(), String> {
+    t.conferencia().await
+}
+
 /// Com duas ligacoes, troca a que esta no ar.
 #[tauri::command]
 async fn alterna(t: Tel<'_>, id: String) -> Result<(), String> {
@@ -675,6 +681,7 @@ fn main() -> std::process::ExitCode {
             transfere,
             transfere_para,
             alterna,
+            conferencia,
             ouve_toque,
             abrir_com_o_sistema,
             mensagem,

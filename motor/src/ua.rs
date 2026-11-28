@@ -1351,6 +1351,17 @@ impl Ua {
         Ok(())
     }
 
+    /// Troca onde toca o que chega de uma ligacao em andamento (a conferencia).
+    pub fn troca_destino(&self, id: &str, destino: Box<dyn Destino>) -> Result<(), Erro> {
+        let ligacoes = trava(&self.ligacoes);
+        let sessao = ligacoes
+            .get(id)
+            .and_then(|l| l.sessao.as_ref())
+            .ok_or_else(|| Erro::SemLigacao(id.to_string()))?;
+        sessao.troca_destino(destino);
+        Ok(())
+    }
+
     /// Poe a ligacao em espera (`sim`) ou tira dela: re-INVITE com sendonly
     /// ou sendrecv. Em espera vai silencio, nao o microfone, ja a partir daqui.
     pub async fn espera(&self, id: &str, sim: bool) -> Result<(), Erro> {

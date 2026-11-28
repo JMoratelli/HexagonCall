@@ -286,6 +286,20 @@ dele: a próxima versão só sai com tudo pronto.
   (o REFER saiu na que estava em espera, com `Replaces=<call-id>%40…%3Bto-tag%3D<a do PBX>%3Bfrom-tag%3D<a
   nossa>`; as duas no histórico como "Transferida"). **Falta o PBX de verdade** (três aparelhos: combinar com ele).
 
+- **Conferência a três** (pedido dele, 28/11: "pode ser, é bom ter"): com duas ligações atendidas, "Conferência" no
+  cartão de cima tira a outra da espera e as junta aqui mesmo, sem sala no PBX (`motor::conferencia`): a perna do ar
+  lê o microfone e toca no alto-falante; a mesa passa uma cópia do microfone para a outra perna e o que chega de
+  cada uma para a outra (filas de até 100 ms; os dois laços de áudio andam no mesmo passo de 20 ms), e o
+  alto-falante toca as duas vozes somadas. O microfone e o alto-falante abrem de novo (com o cancelamento de eco
+  ligando os dois), e o motor ganhou `troca_destino`. O Mudo na conferência cala só o microfone, na mesa (o mudo de
+  cada ligação calaria também a voz da outra). Espera, Alternar e trocar o microfone, não, durante ela. No cartão:
+  "Desligar <nome>" tira só aquele, e "Sair e deixar os dois" é a transferência com consulta (os dois seguem e você
+  sai); o Desligar de baixo encerra as duas. Quando uma perna sai, a que sobra volta ao microfone e ao alto-falante
+  de sempre, com o mudo que estava. Conferido no KWin virtual com o PBX falso mandando um tom por ramal (400 Hz o
+  1003, 600 Hz o outro) e medindo o que o app manda para cada um: antes, silêncio nos dois (um em espera, e o app
+  sem microfone); na conferência, o 400 Hz chegou ao outro a -14,8 dB e o 600 Hz ao 1003 (rms 4234, o do tom); ao
+  tirar o 1003, o outro voltou ao silêncio do microfone. **Falta o PBX de verdade**, com gente falando.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**
@@ -518,5 +532,4 @@ aberto:
    vídeo e reuniões, chat fora do SIP, ZRTP, desvio pelo app (o PBX faz o siga-me), tela de captura (é discar o
    código); TLS/SRTP só se o PBX ganhar TLS. Ele escolheu em 28/11: feitos no mesmo dia a saída do toque, os
    favoritos, as Automações (atender sozinho, "uma abinha com ícone de robozinho") e a segunda ligação com a
-   transferência com consulta; a conferência a três ("é bom ter") vem em seguida. O aviso de recado espera saber se
-   os ramais têm caixa postal.
+   transferência com consulta, e a conferência a três. O aviso de recado espera saber se os ramais têm caixa postal.

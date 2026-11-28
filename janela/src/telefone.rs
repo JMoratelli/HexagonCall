@@ -55,6 +55,9 @@ pub struct Telefone {
     guarda: Guarda,
     linhas: Mutex<Vec<Linha>>,
     chamadas: Mutex<HashMap<String, Chamada>>,
+    /// As duas ligacoes da conferencia a tres (`motor::conferencia`), enquanto
+    /// ela durar.
+    conferencia: Mutex<Option<(String, String, motor::conferencia::Controle)>>,
     notificacoes: Notificacoes,
     /// O medidor do microfone da ligacao em andamento.
     medidor: Mutex<Option<som::Medidor>>,
@@ -276,6 +279,12 @@ pub enum Aviso {
         /// discreta, e atender poe a outra em espera.
         espera: bool,
     },
+    /// A conferencia a tres comecou (`sim`) ou acabou (uma das duas saiu).
+    Conferencia {
+        a: String,
+        b: String,
+        sim: bool,
+    },
     /// Nos pusemos (`sim`) ou tiramos a ligacao da espera, pela tela ou pelo
     /// telefone (ligar ou atender com outra em andamento, alternar).
     Segurada {
@@ -406,6 +415,7 @@ impl Telefone {
             guarda,
             linhas: Mutex::new(Vec::new()),
             chamadas: Mutex::new(HashMap::new()),
+            conferencia: Mutex::new(None),
             notificacoes: Notificacoes::nova(flavor),
             medidor: Mutex::new(None),
             tocador: Mutex::new(None),
@@ -1176,6 +1186,7 @@ impl Telefone {
                     let Some(c) = trava(&self.chamadas).remove(&id) else {
                         continue;
                     };
+                    self.desfaz_conferencia(&id);
                     let (sobra_atendida, sobra_tocando) = {
                         let chamadas = trava(&self.chamadas);
                         (
@@ -1695,6 +1706,9 @@ impl Telefone {
     /// Troca o microfone da ligacao em andamento (o aviso "nao te ouco"
     /// oferece) e guarda a escolha para as proximas.
     pub fn troca_microfone(&self, microfone: Option<String>) -> Result<(), String> {
+        if trava(&self.conferencia).is_some() {
+            return Err("durante a conferência, não".into());
+        }
         let id = trava(&self.chamadas)
             .iter()
             .find(|(_, c)| c.atendida && !c.espera)
@@ -1811,6 +1825,16 @@ impl Telefone {
     }
 
     pub fn mudo(&self, id: &str, sim: bool) -> Result<(), String> {
+        // Na conferencia, o mudo e da mesa (so o microfone), e vale para as duas.
+        if let Some((a, b, controle)) = trava(&self.conferencia).as_ref()
+            && (a == id || b == id)
+        {
+            controle.mudo(sim);
+            for c in trava(&self.chamadas).values_mut().filter(|c| c.atendida) {
+                c.mudo = sim;
+            }
+            return Ok(());
+        }
         self.ua_da_chamada(id)?
             .mudo(id, sim)
             .map_err(|e| e.to_string())?;
@@ -1833,6 +1857,9 @@ impl Telefone {
     }
 
     pub async fn espera(&self, id: &str, sim: bool) -> Result<(), String> {
+        if sim && trava(&self.conferencia).is_some() {
+            return Err("durante a conferência, não: tire alguém dela antes".into());
+        }
         let ua = self.ua_da_chamada(id)?;
         ua.espera(id, sim).await.map_err(|e| e.to_string())?;
         if let Some(c) = trava(&self.chamadas).get_mut(id) {
@@ -1855,6 +1882,100 @@ impl Telefone {
             self.espera(&outra, true).await?;
         }
         self.espera(id, false).await
+    }
+
+    /// A conferencia a tres (28/11): com duas ligacoes atendidas, a que estava
+    /// em espera volta e as duas passam a se ouvir, misturadas aqui
+    /// (`motor::conferencia`), com o microfone e o alto-falante abertos de novo.
+    pub async fn conferencia(&self) -> Result<(), String> {
+        if trava(&self.conferencia).is_some() {
+            return Ok(());
+        }
+        let (a, b) = {
+            let chamadas = trava(&self.chamadas);
+            let atendidas: Vec<(&String, &Chamada)> =
+                chamadas.iter().filter(|(_, c)| c.atendida).collect();
+            let [(x, cx), (y, _)] = atendidas.as_slice() else {
+                return Err("a conferência precisa de duas ligações atendidas".into());
+            };
+            // A do ar e a perna A (le o microfone e toca no alto-falante).
+            if cx.espera {
+                ((*y).clone(), (*x).clone())
+            } else {
+                ((*x).clone(), (*y).clone())
+            }
+        };
+        let em_espera = trava(&self.chamadas)
+            .iter()
+            .filter(|(_, c)| c.espera)
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for id in em_espera {
+            self.espera(&id, false).await?;
+        }
+        let ua_a = self.ua_da_chamada(&a)?;
+        let ua_b = self.ua_da_chamada(&b)?;
+        let au = self.audio();
+        let (perna_a, perna_b, controle) = motor::conferencia::monta(au.fonte, au.destino);
+        // O mudo que ja estava continua valendo, agora na mesa.
+        let mudo = trava(&self.chamadas).values().any(|c| c.atendida && c.mudo);
+        controle.mudo(mudo);
+        let troca = |ua: &Ua, id: &str, (fonte, destino): motor::conferencia::Perna| {
+            ua.troca_fonte(id, fonte)
+                .and_then(|()| ua.troca_destino(id, destino))
+                .map_err(|e| e.to_string())
+        };
+        troca(&ua_a, &a, perna_a)?;
+        troca(&ua_b, &b, perna_b)?;
+        *trava(&self.medidor) = au.medidor;
+        for id in [&a, &b] {
+            if let Some(c) = trava(&self.chamadas).get_mut(id) {
+                c.referencia = Some(au.referencia.clone());
+            }
+        }
+        // O mudo de cada ligacao calaria tambem a voz da outra: sai de cada uma.
+        for (ua, id) in [(&ua_a, &a), (&ua_b, &b)] {
+            if let Err(e) = ua.mudo(id, false) {
+                warn!(%id, "tirar o mudo da ligacao na conferencia: {e}");
+            }
+        }
+        for c in trava(&self.chamadas).values_mut().filter(|c| c.atendida) {
+            c.mudo = mudo;
+        }
+        *trava(&self.conferencia) = Some((a.clone(), b.clone(), controle));
+        info!(%a, %b, "conferencia a tres");
+        self.avisa(Aviso::Conferencia { a, b, sim: true });
+        Ok(())
+    }
+
+    /// Uma perna da conferencia acabou: a que sobrou volta ao microfone e ao
+    /// alto-falante de sempre.
+    fn desfaz_conferencia(&self, saiu: &str) {
+        let Some((a, b, _)) = trava(&self.conferencia).take_if(|(a, b, _)| a == saiu || b == saiu)
+        else {
+            return;
+        };
+        let sobrou = if a == saiu { b.clone() } else { a.clone() };
+        if let Ok(ua) = self.ua_da_chamada(&sobrou) {
+            let au = self.audio();
+            if let Err(e) = ua
+                .troca_fonte(&sobrou, au.fonte)
+                .and_then(|()| ua.troca_destino(&sobrou, au.destino))
+            {
+                warn!(%sobrou, "a volta da conferencia: {e}");
+            }
+            // O mudo da mesa volta a ser o da ligacao.
+            let mudo = trava(&self.chamadas).get(&sobrou).is_some_and(|c| c.mudo);
+            if mudo && let Err(e) = ua.mudo(&sobrou, true) {
+                warn!(%sobrou, "o mudo depois da conferencia: {e}");
+            }
+            *trava(&self.medidor) = au.medidor;
+            if let Some(c) = trava(&self.chamadas).get_mut(&sobrou) {
+                c.referencia = Some(au.referencia);
+            }
+        }
+        info!(%saiu, %sobrou, "fim da conferencia");
+        self.avisa(Aviso::Conferencia { a, b, sim: false });
     }
 
     /// A transferencia com consulta: quem esta em `id` (em espera) passa a

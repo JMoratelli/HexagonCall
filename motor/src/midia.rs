@@ -241,6 +241,7 @@ struct Rumo {
 /// Uma fonte nova esperando o proximo quadro (trocar o microfone no meio da
 /// ligacao).
 type FonteNova = Arc<std::sync::Mutex<Option<Box<dyn Fonte>>>>;
+type DestinoNovo = Arc<std::sync::Mutex<Option<Box<dyn Destino>>>>;
 /// Os tons do teclado (eventos da RFC 4733) esperando a vez.
 type Tons = Arc<std::sync::Mutex<std::collections::VecDeque<u8>>>;
 /// A gravacao, que comeca e para no meio da ligacao.
@@ -279,6 +280,7 @@ struct Controles {
     cancela: CancellationToken,
     mudo: Arc<AtomicBool>,
     fonte_nova: FonteNova,
+    destino_novo: DestinoNovo,
     tons: Tons,
     gravacao: Gravacao,
     niveis: Arc<Niveis>,
@@ -331,6 +333,7 @@ impl Sessao {
             cancela: CancellationToken::new(),
             mudo: Arc::new(AtomicBool::new(false)),
             fonte_nova: Arc::default(),
+            destino_novo: Arc::default(),
             tons: Arc::default(),
             gravacao: Arc::default(),
             niveis: Arc::default(),
@@ -369,6 +372,14 @@ impl Sessao {
     pub fn troca_fonte(&self, fonte: Box<dyn Fonte>) {
         if let Ok(mut f) = self.controles.fonte_nova.lock() {
             *f = Some(fonte);
+        }
+    }
+
+    /// Troca onde toca o que chega (a conferencia, e a volta dela) sem parar
+    /// a ligacao; o destino de antes e fechado.
+    pub fn troca_destino(&self, destino: Box<dyn Destino>) {
+        if let Ok(mut d) = self.controles.destino_novo.lock() {
+            *d = Some(destino);
         }
     }
 
@@ -459,6 +470,7 @@ async fn laco(
         cancela,
         mudo,
         fonte_nova,
+        destino_novo,
         tons,
         gravacao,
         niveis,
@@ -520,6 +532,11 @@ async fn laco(
                 {
                     fonte = nova;
                     fonte_acabou = false;
+                }
+                if let Ok(mut d) = destino_novo.try_lock()
+                    && let Some(novo) = d.take()
+                {
+                    std::mem::replace(&mut destino, novo).fim();
                 }
                 if fonte_acabou || !fonte.le(&mut quadro) {
                     fonte_acabou = true;

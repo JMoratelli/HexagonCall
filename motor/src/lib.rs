@@ -6,6 +6,7 @@
 //! mesmo aparelho sao varios `Ua`. Quem usa (a bancada, depois a janela)
 //! chama os metodos e escuta os `Evento`s.
 
+pub mod conferencia;
 pub mod erro;
 pub mod midia;
 mod rede;

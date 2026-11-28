@@ -1,9 +1,9 @@
 //! A qualidade da ligacao, ao vivo (pedido de 28/11): o que chega do outro lado
 //! (perda e variacao, pela sequencia do RTP) e o caminho ate o PBX (a sonda,
-//! um OPTIONS de 2 em 2 s durante a ligacao), para dizer de quem e o problema.
-//! A sonda vai e volta pelo mesmo caminho do audio daqui ate o PBX: se ela
-//! falha ou demora, e a conexao daqui; se ela esta boa e o audio chega
-//! picotado, o problema esta de la (o outro lado, ou do PBX para la).
+//! um OPTIONS de 2 em 2 s durante a ligacao), numa nota como a dos outros
+//! softphones. Ate 28/11 dizia tambem de quem era o problema; saiu para ficar
+//! como os outros: perda no que chega com a sonda boa nao prova que e do
+//! outro lado, pode ser a descida do PBX para ca.
 
 /// Conta o que chega pela sequencia do RTP: quantos deviam ter chegado (o
 /// avanco da maior sequencia, com a volta do u16) e quantos chegaram.
@@ -44,19 +44,11 @@ pub struct Janela {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Culpa {
-    /// A conexao daqui com o PBX.
-    Aqui,
-    /// O audio chega ruim com o caminho ate o PBX bom: o outro lado, ou do PBX
-    /// para la.
-    La,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Avaliacao {
     /// 3 boa, 2 fraca, 1 ruim.
     pub nivel: u8,
-    pub culpa: Option<Culpa>,
+    /// A nota (MOS, de 1 a 4,5) vezes 10: 44 e 4,4.
+    pub mos_x10: u8,
     /// A perda do que chega, em por cento.
     pub perda: u32,
     /// A maior variacao entre chegadas, em ms.
@@ -69,57 +61,74 @@ pub struct Avaliacao {
 /// alarme nao fica muito depois de passar.
 pub const JANELAS: usize = 5;
 
+/// Os pacotes de uma janela de 2 s com o audio em quadros de 20 ms: a janela
+/// em que nada chegou conta como todos perdidos (como o MicroSIP faz).
+const PACOTES_POR_JANELA: u32 = 100;
+
+/// A sonda sem resposta conta como a espera dela (1,5 s).
+const SEM_RESPOSTA_MS: u32 = 1500;
+
+/// O atraso daqui que a rede nao mostra (empacotar e tocar), como o MicroSIP.
+const ATRASO_LOCAL_MS: f64 = 30.0;
+
+/// A nota pelo E-model simplificado da ITU-T G.107 para o G.711 com perda
+/// espalhada (Cole e Rosenbluth, 2001), o mesmo do MicroSIP: o atraso de ida
+/// em ms e a fracao perdida (0 a 1). Vai de 1 a 4,5.
+pub fn mos(atraso_ms: f64, perda: f64) -> f64 {
+    let id = 0.024 * atraso_ms + 0.11 * (atraso_ms - 177.3).max(0.0);
+    let ie = 19.8 * (1.0 + 29.7 * perda.clamp(0.0, 1.0)).ln();
+    let r = 94.2 - id - ie;
+    if r < 0.0 {
+        1.0
+    } else if r > 100.0 {
+        4.5
+    } else {
+        1.0 + 0.035 * r + 7.0e-6 * r * (r - 60.0) * (100.0 - r)
+    }
+}
+
 /// A avaliacao das ultimas janelas (a mais nova no fim). None com menos de
-/// duas: ainda nao da para dizer.
+/// duas: ainda nao da para dizer. Como os outros softphones (GOnnect,
+/// MicroSIP, Linphone): uma nota so, sem dizer de quem e o problema.
 pub fn avalia(janelas: &[Janela]) -> Option<Avaliacao> {
     let inicio = janelas.len().saturating_sub(JANELAS);
     let janelas = janelas.get(inicio..)?;
     if janelas.len() < 2 {
         return None;
     }
-    let esperados: u32 = janelas.iter().map(|j| j.esperados).sum();
+    let esperados: u32 = janelas
+        .iter()
+        .map(|j| match j.esperados {
+            0 => PACOTES_POR_JANELA,
+            n => n,
+        })
+        .sum();
     let recebidos: u32 = janelas.iter().map(|j| j.recebidos.min(j.esperados)).sum();
-    let perda = ((esperados - recebidos) * 100)
-        .checked_div(esperados)
-        .unwrap_or(100);
-    // Uma janela inteira sem nada chegando e o audio que parou.
-    let parou = janelas.iter().any(|j| j.esperados == 0);
+    let perdidos = esperados - recebidos;
     let variacao_ms = janelas.iter().map(|j| j.variacao_ms).max().unwrap_or(0);
     let respostas: Option<Vec<u32>> = janelas.iter().map(|j| j.pbx_ms).collect();
     let pbx_ms = respostas.as_ref().and_then(|r| r.iter().max().copied());
-    let espalhado = respostas.as_ref().map_or(0, |r| {
-        r.iter().max().unwrap_or(&0) - r.iter().min().unwrap_or(&0)
-    });
 
-    // O caminho ate o PBX: sem resposta ou muito lento e ruim; lento ou
-    // irregular (a fila de um Wi-Fi ocupado) e fraco.
-    let caminho = match pbx_ms {
-        None => 1,
-        Some(ms) if ms >= 400 || espalhado >= 200 => 1,
-        Some(ms) if ms >= 200 || espalhado >= 100 => 2,
-        Some(_) => 3,
-    };
-    // O que chega: o G.711 com o buffer de variacao aguenta um pouco de perda e
-    // de variacao sem se ouvir.
-    let chegada = if parou || perda >= 5 || variacao_ms >= 80 {
-        1
-    } else if perda >= 2 || variacao_ms >= 40 {
+    // O atraso de ida: metade da volta da sonda, o dobro da variacao (o que o
+    // buffer segura) e o daqui, como o GOnnect.
+    let volta = f64::from(pbx_ms.unwrap_or(SEM_RESPOSTA_MS));
+    let atraso = volta / 2.0 + 2.0 * f64::from(variacao_ms) + ATRASO_LOCAL_MS;
+    let nota = mos(atraso, f64::from(perdidos) / f64::from(esperados.max(1)));
+    // Os niveis do GOnnect: 4 ou mais e boa; de 3,5 a 4, fraca.
+    let nivel = if nota >= 4.0 {
+        3
+    } else if nota >= 3.5 {
         2
     } else {
-        3
+        1
     };
-    let nivel = caminho.min(chegada);
-    let culpa = if nivel == 3 {
-        None
-    } else if caminho < 3 {
-        Some(Culpa::Aqui)
-    } else {
-        Some(Culpa::La)
-    };
+    // A nota fica entre 1 e 4,5: vezes 10, cabe num u8.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let mos_x10 = (nota * 10.0).round() as u8;
     Some(Avaliacao {
         nivel,
-        culpa,
-        perda,
+        mos_x10,
+        perda: (perdidos * 100).checked_div(esperados).unwrap_or(100),
         variacao_ms,
         pbx_ms,
     })
@@ -151,10 +160,23 @@ mod testes {
     }
 
     #[test]
-    fn tudo_bem_e_nivel_tres_sem_culpa() {
-        let j = [janela(100, 100, 8, Some(18)); 5];
+    fn a_nota_segue_o_e_model() {
+        // Sem perda e com pouco atraso, perto do teto do G.711 (4,4).
+        assert!((mos(60.0, 0.0) - 4.4).abs() < 0.05);
+        // 5% de perda espalhada: fraca, como no MicroSIP.
+        let cinco = mos(60.0, 0.05);
+        assert!((3.5..4.0).contains(&cinco), "{cinco}");
+        // Tudo perdido ou atraso de segundos: o piso.
+        assert!(mos(60.0, 1.0) < 2.0);
+        assert!(mos(800.0, 0.0) < 1.5);
+    }
+
+    #[test]
+    fn ligacao_boa_e_nivel_tres() {
+        // A ligacao de 90 s de 28/11 no PBX: sem perda, variacao de 9 ms, sonda de 40 ms.
+        let j = [janela(100, 100, 9, Some(40)); 5];
         let a = avalia(&j).unwrap();
-        assert_eq!((a.nivel, a.culpa, a.perda), (3, None, 0));
+        assert_eq!((a.nivel, a.perda, a.mos_x10), (3, 0, 44));
     }
 
     #[test]
@@ -163,42 +185,49 @@ mod testes {
     }
 
     #[test]
-    fn sonda_sem_resposta_e_a_conexao_daqui() {
-        let mut j = [janela(100, 90, 30, Some(20)); 5];
+    fn um_pouco_de_perda_ainda_e_boa() {
+        let j = [janela(100, 98, 20, Some(40)); 5];
+        assert_eq!(avalia(&j).unwrap().nivel, 3);
+    }
+
+    #[test]
+    fn cinco_por_cento_de_perda_e_fraca() {
+        let j = [janela(100, 95, 20, Some(40)); 5];
+        let a = avalia(&j).unwrap();
+        assert_eq!((a.nivel, a.perda), (2, 5));
+    }
+
+    #[test]
+    fn muita_perda_e_ruim() {
+        let j = [janela(100, 88, 20, Some(40)); 5];
+        assert_eq!(avalia(&j).unwrap().nivel, 1);
+    }
+
+    #[test]
+    fn sonda_sem_resposta_e_ruim() {
+        let mut j = [janela(100, 100, 10, Some(40)); 5];
         j[3].pbx_ms = None;
         let a = avalia(&j).unwrap();
-        assert_eq!((a.nivel, a.culpa, a.pbx_ms), (1, Some(Culpa::Aqui), None));
-    }
-
-    #[test]
-    fn sonda_irregular_e_perda_e_a_conexao_daqui() {
-        let j = [
-            janela(100, 97, 30, Some(20)),
-            janela(100, 96, 50, Some(260)),
-            janela(100, 98, 20, Some(40)),
-        ];
-        let a = avalia(&j).unwrap();
-        assert_eq!((a.nivel, a.culpa), (1, Some(Culpa::Aqui)));
-    }
-
-    #[test]
-    fn audio_picotado_com_o_caminho_bom_e_de_la() {
-        let j = [janela(100, 92, 20, Some(18)); 5];
-        let a = avalia(&j).unwrap();
-        assert_eq!((a.nivel, a.culpa, a.perda), (1, Some(Culpa::La), 8));
+        assert_eq!((a.nivel, a.pbx_ms), (1, None));
     }
 
     #[test]
     fn audio_que_parou_e_ruim() {
         let j = [janela(100, 100, 8, Some(18)), janela(0, 0, 8, Some(18))];
         let a = avalia(&j).unwrap();
-        assert_eq!((a.nivel, a.culpa), (1, Some(Culpa::La)));
+        assert_eq!((a.nivel, a.perda), (1, 50));
     }
 
     #[test]
-    fn variacao_media_e_fraca() {
-        let j = [janela(100, 100, 45, Some(18)); 3];
-        assert_eq!(avalia(&j).unwrap().nivel, 2);
+    fn variacao_moderada_nao_pesa_e_muita_pesa() {
+        assert_eq!(
+            avalia(&[janela(100, 100, 60, Some(40)); 3]).unwrap().nivel,
+            3
+        );
+        assert_eq!(
+            avalia(&[janela(100, 100, 150, Some(40)); 3]).unwrap().nivel,
+            1
+        );
     }
 
     #[test]

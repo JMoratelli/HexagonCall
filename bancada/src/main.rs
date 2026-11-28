@@ -499,8 +499,12 @@ async fn mede_qualidade(ua: Arc<Ua>, id: String) {
         }
         let avaliacao = avalia(&janelas).map_or(String::new(), |a| {
             format!(
-                " | nivel {} culpa {:?} perda {}% variacao {} ms pbx {:?}",
-                a.nivel, a.culpa, a.perda, a.variacao_ms, a.pbx_ms
+                " | nivel {} nota {:.1} perda {}% variacao {} ms pbx {:?}",
+                a.nivel,
+                f32::from(a.mos_x10) / 10.0,
+                a.perda,
+                a.variacao_ms,
+                a.pbx_ms
             )
         });
         println!(

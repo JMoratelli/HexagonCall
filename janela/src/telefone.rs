@@ -325,8 +325,8 @@ pub enum Aviso {
         id: String,
         /// 3 boa, 2 fraca, 1 ruim.
         nivel: u8,
-        /// "aqui" (a conexao com o PBX) ou "la" (o outro lado).
-        culpa: Option<&'static str>,
+        /// A nota (MOS), de 1 a 4,5.
+        mos: f32,
         /// A perda do que chega, em por cento.
         perda: u32,
         #[serde(rename = "variacaoMs")]
@@ -1216,7 +1216,7 @@ impl Telefone {
     /// caminho do audio ate ele). Na espera, de qualquer lado, nao mede: o audio
     /// para de proposito.
     async fn mede_qualidade(self: Arc<Self>, id: String) {
-        use nucleo::qualidade::{Culpa, JANELAS, Janela, avalia};
+        use nucleo::qualidade::{JANELAS, Janela, avalia};
         let mut janelas: std::collections::VecDeque<Janela> = std::collections::VecDeque::new();
         let mut antes: Option<motor::midia::Chegada> = None;
         loop {
@@ -1264,10 +1264,7 @@ impl Telefone {
             self.avisa(Aviso::Qualidade {
                 id: id.clone(),
                 nivel: a.nivel,
-                culpa: a.culpa.map(|c| match c {
-                    Culpa::Aqui => "aqui",
-                    Culpa::La => "la",
-                }),
+                mos: f32::from(a.mos_x10) / 10.0,
                 perda: a.perda,
                 variacao_ms: a.variacao_ms,
                 pbx_ms: a.pbx_ms,

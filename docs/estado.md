@@ -229,29 +229,25 @@ dele: a próxima versão só sai com tudo pronto.
   qualidade (rede e PBX) vai dar o motivo de verdade. Conferido no KWin virtual com o PBX falso (chegando, perdida);
   atendida, fim e caiu só no mockup.
 
-- **Qualidade da ligação** (pedido dele: dizer se é culpa de quem recebe ou da conexão daqui com o PBX, "de
-  maneira segura sem matar desempenho"): de 2 em 2 s, durante a ligação atendida, o motor diz o que chegou do outro
+- **Qualidade da ligação** (pedido dele): de 2 em 2 s, durante a ligação atendida, o motor diz o que chegou do outro
   lado (esperados e recebidos pela sequência do RTP, com a volta do u16, e a variação entre chegadas; um contador
-  por pacote) e uma sonda (um OPTIONS, que vai e volta pelo caminho do áudio até o PBX) mede a resposta dele. A
-  avaliação (`nucleo::qualidade`) olha os últimos 10 s: a sonda sem resposta, a 400 ms ou mais ou espalhada em 200
-  ms é a conexão daqui (ruim; a 200/100 ms, fraca); a sonda boa com perda de 5% ou mais, variação de 80 ms ou mais
-  ou uma janela sem áudio é do outro lado (2% e 40 ms, fraca). Na espera, de qualquer lado, não mede. Na tela: três
-  barras no lugar do ícone de sinal (a dica traz perda, variação e o tempo do PBX) e, quando não está boa, o aviso
-  "Sua conexão com o PBX está instável" ou "O áudio está chegando picotado… o problema é do outro lado"; o "caiu"
-  diz se a conexão daqui estava instável. Testado com os casos na lógica pura e o motor contando sem perda no
-  127.0.0.1. Na bancada (`bancada liga --qualidade`, que mede e avalia como o app), no PBX de verdade e pela rede
-  com fio (28/11): a sonda volta em 28 a 30 ms, a variação fica em 0 ms (a pior, 3 ms) e chegam 100 de 100
-  pacotes, bem longe dos limites (o *43, o teste de eco de outros PBX, ali é "número não é válido": só 4 s de
-  áudio). Ligação boa de 90 s (28/11), para um celular no Wi-Fi e pela VPN, com música tocando do outro lado: todas
-  as janelas no nível 3, perda 0%, variação de 4 a 12 ms, sonda de 38 a 50 ms; a música chegou sem buraco. Os
-  limites ficam como estão: o fraco começa três a quatro vezes acima de uma ligação boa. O aviso numa rede ruim de
-  verdade (o celular longe do Wi-Fi, esta ponta num Wi-Fi fraco) fica para depois: a versão sai sem ele (28/11).
-  Pesquisa nos softphones livres (28/11, no código): nenhum diz de quem é o problema. O GOnnect e o MicroSIP
-  calculam um MOS pelo E-model simplificado com o RTCP (ícone de três níveis; o GOnnect com transmissão e recepção
-  no popup), o Linphone dá uma nota de 0 a 5 com a perda, a variação e o RTT do RTCP, e o Blink, gráficos de perda e
-  RTT. Achado que mudou o texto: perda no que chega com a sonda boa não prova que é do outro lado (pode ser a
-  descida do PBX para cá, e 5 sondas em 10 s quase não enxergam 5% de perda); o aviso passou a dizer "provavelmente
-  é do outro lado". Próximo passo: o RTCP (item 5 dos próximos passos).
+  por pacote) e uma sonda (um OPTIONS ao PBX) mede a resposta dele. A avaliação (`nucleo::qualidade`) olha os
+  últimos 10 s e dá uma nota (MOS) pelo E-model simplificado do G.711 (Cole e Rosenbluth, as constantes do
+  MicroSIP): o atraso de ida é metade da sonda, mais o dobro da variação, mais 30 ms; a janela sem nada chegando
+  conta como toda perdida, e a sonda sem resposta, como 1,5 s. Níveis do GOnnect: 4 ou mais é boa, de 3,5 a 4 é
+  fraca, abaixo é ruim (na prática, fraca a partir de uns 4% de perda espalhada e ruim a partir de uns 9%, ou com
+  a sonda sem resposta). Na espera, de qualquer lado, não mede. Na tela: três barras no lugar do ícone de sinal,
+  com a nota, a perda, a variação e o tempo do PBX na dica; o "caiu" diz se a qualidade estava ruim.
+  Na bancada (`bancada liga --qualidade`), no PBX de verdade e pela rede com fio (28/11): a sonda volta em 28 a 50
+  ms, a variação fica em 4 a 12 ms e não falta pacote (o *43, o teste de eco de outros PBX, ali é "número não é
+  válido"); numa ligação de 90 s para um celular no Wi-Fi e pela VPN, com música tocando, nota 4,4 em todas as
+  janelas e a música sem buraco. O teste numa rede ruim de verdade fica para depois: a 1.3.0 saiu sem ele.
+  **Até a 1.3.0 o aviso dizia de quem era o problema** (a conexão daqui, pela sonda, ou o outro lado, pela perda do
+  que chega). Saiu em 28/11, decisão dele ("vamos fazer igual fazem, sem ver de quem é a culpa"), depois da
+  pesquisa no código dos softphones livres: nenhum diz de quem é (o GOnnect e o MicroSIP calculam o MOS com o RTCP,
+  num ícone de três níveis; o GOnnect separa transmissão e recepção num popup; o Linphone dá uma nota de 0 a 5; o
+  Blink mostra gráficos), e perda no que chega com a sonda boa não prova que é do outro lado (pode ser a descida
+  do PBX para cá; 5 sondas em 10 s quase não enxergam 5% de perda).
 
 ## Backlog do Windows
 
@@ -472,9 +468,14 @@ aberto:
    velha sai; a nova e a anterior ficam em `~/.cache/hexagon-call`. Rodando de uma AppImage, o app põe o próprio atalho
    no menu (`janela/src/atalho.rs`), a menos que o Gear Lever ou o AppImageLauncher já tenham posto o deles.
 5. **RTCP na qualidade da ligação** (pesquisa de 28/11): o Asterisk do chan_sip já manda, sem mudar o SDP, um
-   relatório a cada 5 s para a porta do RTP + 1 (`rtcpinterval`): o RR diz como o nosso áudio chega a ele (a perda e
-   a variação da subida) e o SR, quantos pacotes ele mandou (a perda da descida é isso menos o que chegou). Com os
-   dois, o "daqui" e o "do outro lado" deixam de ser palpite, e nasce o aviso que falta: "o outro lado está te
-   ouvindo picotado". Mandando o nosso SR, o RR dele traz LSR/DLSR, e sai o RTT pelo caminho do áudio. Reimplementar
-   as ideias (o mediastreamer2 do Linphone é AGPL), sem copiar código. Falta conferir numa ligação de verdade que o
-   RTCP dele chega até aqui.
+   relatório a cada 5 s para a porta do RTP + 1 (`rtcpinterval`). O RR diz como o nosso áudio chega a ele: dá a
+   nota do envio, como a coluna "Transmit" do GOnnect (hoje só se mede o que chega). Mandando o nosso SR, o RR dele
+   traz LSR/DLSR, e sai o atraso pelo caminho do áudio, no lugar da sonda. Reimplementar as ideias (o mediastreamer2
+   do Linphone é AGPL), sem copiar código. Falta conferir numa ligação de verdade que o RTCP dele chega até aqui.
+6. Da comparação com sete softphones livres (28/11: GOnnect, Linphone, MicroSIP, baresip, Jami, Twinkle, Blink), o
+   que quase todos têm e falta aqui, na ordem sugerida: transferência com consulta e segunda ligação (os 7);
+   conferência a três, misturada no app (os 7); escolher a saída do toque (6); favoritos em Ramais; atendimento
+   automático (6, por conta ou quando o PBX pedir); aviso de recado e correio de voz (6, se os ramais tiverem caixa
+   postal); links tel:/sip: e `--ligar`; abrir um endereço quando toca. Não trazer: IAX, H.323 e codecs antigos,
+   vídeo e reuniões, chat fora do SIP, ZRTP, desvio pelo app (o PBX faz o siga-me), tela de captura (é discar o
+   código); TLS/SRTP só se o PBX ganhar TLS. Esperando ele escolher.

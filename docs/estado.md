@@ -311,6 +311,33 @@ dele: a próxima versão só sai com tudo pronto.
   --conferencia 2`): a espera, a volta e as duas pernas trocando áudio por 2 s (a do *43 mandou 154 pacotes e
   recebeu 152); no celular ele ouviu o tom da bancada e o recado do *43 juntos (confirmado por ele).
 
+- **Inglês e a loja de AppImage** (pedido dele, 28/11: "faz todos os passos, mas deve pegar o idioma da máquina"):
+  - O idioma é o do sistema (`janela/src/idioma.rs`): no Linux, `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` (só fora do
+    locale C) e `LANG`, na ordem do gettext; no Windows, o `LocaleName` do usuário no registro. `pt*` é português,
+    o resto inglês; `idioma = "pt"` ou `"en"` no `preferencias.toml` fixa um dos dois (só pelo arquivo).
+  - A tela continua escrita em português e, em português, não muda nada. Em inglês, a `ui/idioma.js` traduz quando a
+    tela é desenhada (um MutationObserver): o texto inteiro pelo dicionário, as frases montadas (com nome, número,
+    tempo) por padrões, e as partes separadas por " · " uma a uma, nos textos e nos atributos lidos (title,
+    aria-label, placeholder). O que a pessoa escreveu (as mensagens, os caminhos, os erros em `<pre>`) e o que tem
+    `translate="no"` fica como está. A escolha foi não espalhar `t()` pelos ~600 textos do `app.js`: o risco de
+    quebrar a tela em português, a que eles usam, ficava todo do lado de quem usa. O preço: texto novo na tela precisa
+    entrar no dicionário, e a varredura (`ferramentas/telas/varre.sh`, que passa por umas 30 cenas em inglês) acha o
+    que faltar; em 28/11, nenhum. As datas em inglês saem como "Nov 27".
+  - Fora da tela, o Rust traduz os avisos do sistema (ligação chegando, perdida, os botões; também o toast do
+    Windows), a dica da bandeja e o menu dela (`idioma::tr`). Os erros que vão para a tela passam pelo dicionário.
+  - A loja: o AppImageHub (catálogo das lojas de AppImage). As regras de 28/11 (lidas no repositório deles): a
+    AppImage da release mais nova roda no Ubuntu 22.04 sem rede, a janela tem de aparecer em até 20 s, em inglês com o
+    locale C; o `.desktop` passa no `desktop-file-validate` e o ícone tem de estar lá; a ficha AppStream é opcional,
+    mas se existe tem de validar. A AppImage agora leva o atalho em inglês com o português (`Comment[pt]`, categorias
+    Rede e Telefonia, palavras-chave; `pacote/atalho.desktop`, pelo `desktopTemplate`) e a ficha
+    `usr/share/metainfo/org.jj.HexagonCall.metainfo.xml` (`pacote/`, valida no `appstreamcli`), com descrição em
+    inglês e português e os prints de `docs/telas/en`. O atalho que o próprio app põe no menu ficou igual.
+  - Os prints (`docs/telas/pt` e `en`, 780x600 em dobro) e a logo do README saem de `ferramentas/telas/tira.sh`: a
+    tela de verdade no Chrome sem janela, com um Tauri de mentira e dados de exemplo genéricos. O README ganhou o
+    cabeçalho no molde do ChamadoJá (logo clara e escura, selos, stack, links, os prints) e um resumo em inglês.
+  - Empacotar a AppImage nesta máquina não funciona (o linuxdeploy pega a libgio do Insync em `/usr/lib/insync`):
+    conferir pelo workflow Pacote à mão.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

@@ -26,8 +26,18 @@
   },
   "bundle": {
     "active": false,
-    "shortDescription": "Telefone SIP: ligações e mensagens pelo ramal",
+    "shortDescription": "SIP softphone: calls and messages over your extension",
     "category": "Utility",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "../pacote/atalho.desktop"
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/org.jj.HexagonCall.metainfo.xml": "../pacote/org.jj.HexagonCall.metainfo.xml"
+        }
+      }
+    },
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"

@@ -1,7 +1,56 @@
-# Hexagon Call
+<div align="center">
+
+<!-- a logo (docs/telas/logo-*.png, feita por ferramentas/telas/tira.sh, com o hexagono do app): o nome escuro no
+     tema claro do GitHub, o claro no escuro -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/telas/logo-escuro.png">
+  <img src="docs/telas/logo-claro.png" width="360" alt="Hexagon Call">
+</picture>
+
+<br>
+
+**Telefone SIP para o computador: ligações, mensagens, conferência e a presença dos ramais.<br>
+Feito em Rust, para Linux e Windows, e testado com o Asterisk.**
+
+<!-- os selos do projeto (shields.io): a versão e o CI se atualizam sozinhos -->
+<p>
+  <a href="https://github.com/JMoratelli/HexagonCall/releases/latest"><img alt="versão" src="https://img.shields.io/github/v/release/JMoratelli/HexagonCall?style=flat-square&label=vers%C3%A3o&color=078777"></a>
+  <a href="https://github.com/JMoratelli/HexagonCall/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/JMoratelli/HexagonCall/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="LICENSE"><img alt="licença GPL 3" src="https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-078777?style=flat-square"></a>
+  <a href="#instalar"><img alt="Linux e Windows" src="https://img.shields.io/badge/Linux_%C2%B7_Windows-078777?style=flat-square"></a>
+</p>
+
+<!-- a stack, com o logo de cada uma (shields.io); mudou uma versão maior, muda aqui -->
+<p>
+  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-000000?style=flat-square&logo=rust&logoColor=white">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white">
+  <img alt="SIP pelo rsipstack" src="https://img.shields.io/badge/SIP-rsipstack-555555?style=flat-square">
+  <img alt="testado com o Asterisk" src="https://img.shields.io/badge/testado_com-Asterisk-F68F1E?style=flat-square&logo=asterisk&logoColor=white">
+  <img alt="AppImage" src="https://img.shields.io/badge/Linux-AppImage-1E90FF?style=flat-square&logo=linux&logoColor=white">
+  <img alt="Windows 10 ou mais novo" src="https://img.shields.io/badge/Windows-10%2B-0078D4?style=flat-square&logo=windows&logoColor=white">
+</p>
+
+[**Instalar**](#instalar) · [**O que já faz**](#o-que-já-faz) · [Estado e decisões](docs/estado.md) · [CI e pacotes](docs/ci.md) · [Releases](https://github.com/JMoratelli/HexagonCall/releases)
+
+<!-- os prints: a tela de verdade com dados de exemplo (docs/telas/pt; ferramentas/telas/tira.sh tira de novo) -->
+<img src="docs/telas/pt/ligacao.png" width="49%" alt="Uma ligação no ar, com outra em espera"> <img src="docs/telas/pt/chegando.png" width="49%" alt="Uma ligação chegando">
+<img src="docs/telas/pt/ramais.png" width="49%" alt="Ramais com presença e favoritos"> <img src="docs/telas/pt/ajustes.png" width="49%" alt="Ajustes, no tema escuro">
+
+</div>
+
+---
+
+**In English:** Hexagon Call is a SIP softphone for the desktop, made for company PBXs (built and tested with
+Asterisk): calls with hold, transfer and three-way conference, messages, extension presence, call recording and
+auto-updates, on Linux (AppImage) and Windows. The interface follows the system language, English or Portuguese.
+Get it from the [releases](https://github.com/JMoratelli/HexagonCall/releases); screenshots in English are in
+[docs/telas/en](docs/telas/en).
+
+---
 
 Softphone SIP para o computador, com ligações e mensagens, em Rust. O **M Calls** é o flavor de uso interno
-(vermelho); o Hexagon Call é o mesmo programa no verde. Não é produto para vender.
+(vermelho); o Hexagon Call é o mesmo programa no verde. Não é produto para vender. A tela segue o idioma do sistema:
+português, ou inglês quando o sistema está em outro idioma.
 
 Licença: **GNU GPL 3 ou posterior** (`LICENSE`). Toda dependência tem de ter licença compatível, e o CI confere
 (`deny.toml`).
@@ -48,14 +97,15 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Perdidas à vista: o ponto vermelho no ícone da bandeja (com quantas na dica), o número na barra de tarefas e o aviso com "Ligar de volta", um por número; zeram quando alguém mexe na tela em Chamadas. No histórico, as perdidas repetidas do mesmo número viram uma linha com o selo de quantas foram | na janela, com um PBX falso; o aviso e o sobreposto do Windows ainda não vistos no Windows |
 | Fila, grupo de ramais e siga-me sem "Offline": o PBX manda para a fila o mesmo "Not online" do aparelho desligado, então o número que tocou com a presença Offline deixa de mostrar Offline (`sem-presenca.txt`) | nos testes locais |
 | Automações (a aba do robozinho em Ajustes): atender sozinho, nunca (o padrão), quando o PBX pede no convite (o interfone: `Call-Info` com `answer-after`, `Alert-Info` de atendimento automático ou `X-AUTOANSWER`) ou sempre, depois de alguns segundos | na janela |
+| Tela em português ou inglês, pelo idioma do sistema (`idioma` no `preferencias.toml` fixa um dos dois); os avisos do sistema e o menu da bandeja também | na janela; a varredura das telas em inglês não acha português sobrando |
 | Qualidade da ligação ao vivo: três barras com a nota (MOS pelo E-model do G.711, como no MicroSIP e no GOnnect), da perda e da variação do que chega e da resposta do PBX a uma sonda de 2 em 2 s | ligação boa no PBX (28/11); numa rede ruim, ainda não |
 | Efeitos de chamada no padrão da colmeia: o favo em volta de quem liga, as ondas enquanto toca, o favo respirando com a voz do outro lado (e a sua no botão Mudo), o fim e a ligação que caiu | na janela |
 | Status no alto da janela: Disponível ou Não perturbe (recusa como ocupado, 486; fica no histórico), a conexão de cada conta e o Reconectar | na janela, com um PBX falso |
 | Instalador do Windows e atualização sozinha (releases do GitHub, conferida por sha256) | testado no Windows 10 |
 | AppImage do Linux e atualização sozinha (a mesma release, conferida por sha256), atalho no menu | testada no CachyOS (AppImage do Ubuntu 22.04) |
 
-Falta: a tela em inglês; no Windows, o
-mudo do sistema, a pausa da música e o aviso de mensagem nova. A lista viva fica em `docs/estado.md`.
+Falta, no Windows: o mudo do sistema, a pausa da música e o aviso de mensagem nova. A lista viva fica em
+`docs/estado.md`.
 
 ## Como está organizado
 
@@ -67,9 +117,13 @@ som/      microfone e alto-falante: a placa de som vira Fonte e Destino do motor
 motor/    o SIP (rsipstack) e o RTP de verdade. Uma conta, um Ua; quem usa chama os
           métodos (liga, atende, desliga, mensagem, assina_presenca) e escuta os eventos.
 bancada/  linha de comando para testar o motor contra um PBX, sem a janela.
-janela/   o app (Tauri 2): src/ em Rust, ui/ com a tela em HTML, CSS e JS puros.
-pacote/   os scripts dos pacotes: o instalador do Windows (Inno Setup) e a AppImage do Linux.
-docs/     estado do projeto, CI e o protótipo da interface.
+janela/   o app (Tauri 2): src/ em Rust, ui/ com a tela em HTML, CSS e JS puros (escrita em
+          português; ui/idioma.js traduz para o inglês quando o sistema não está em português).
+pacote/   os scripts dos pacotes: o instalador do Windows (Inno Setup) e a AppImage do Linux,
+          com o atalho e a ficha da loja (AppStream).
+ferramentas/telas/  a tela no navegador com dados de exemplo: os prints (tira.sh) e a
+          varredura do inglês (varredura.html).
+docs/     estado do projeto, CI, os prints (telas/) e o protótipo da interface.
 ```
 
 ## Compilar e testar
@@ -123,7 +177,8 @@ Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-c
   tira o "Não perturbe" do botão de status (vale com ou sem `ocultaConfig`). O toque sai no alto-falante da voz; em
   todos com `toqueEmTodos = 1`, ou num só com `altoFalanteToque = "<id>"` (o id muda de computador para computador:
   melhor escolher na tela). `atenderSozinho = "quando-pedir"` (ou `"sempre"`, com `atenderDepois = 3` segundos) liga
-  o atender sozinho; o padrão é `"nunca"`.
+  o atender sozinho; o padrão é `"nunca"`. `idioma = "pt"` ou `"en"` fixa o idioma da tela; sem ele, vale o do
+  sistema.
 
 Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao abrir, o app acrescenta no fim do
 `preferencias.toml` as chaves que faltam, no valor padrão (`ocultaConfig = 0`), para mostrar o que dá para mudar; só

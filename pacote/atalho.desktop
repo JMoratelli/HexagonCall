@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=SIP softphone: calls and messages over your extension
+Comment[pt]=Telefone SIP: ligações e mensagens pelo ramal
+Exec={{exec}}
+StartupWMClass={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;Telephony;
+Keywords=phone;extension;sip;voip;call;softphone;
+Keywords[pt]=telefone;ramal;sip;voip;ligação;softphone;

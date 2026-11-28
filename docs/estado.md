@@ -270,6 +270,22 @@ dele: a próxima versão só sai com tudo pronto.
   some e quem administra decide no arquivo. Conferido no KWin virtual com o PBX falso: com `Call-Info: answer-after=1`
   o 200 saiu em 1,0 s; sem o cabeçalho, ficou tocando.
 
+- **Duas ligações e transferência com consulta** (pedido dele, 28/11): com uma ligação atendida, a que chega toca
+  discreta (a chamada em espera: dois bipes baixos da tela, sem o toque cheio nem o atender sozinho) num cartão no
+  topo do painel, com Recusar e Atender; atender põe a atual em espera. No Transferir, "Falar antes" põe a atual em
+  espera e liga para o ramal digitado (a consulta). Com as duas, o cartão de cima mostra a outra (em espera, com o
+  tempo) com Alternar e Transferir: Transferir manda, na que está em espera, o REFER com o `Replaces` do diálogo da
+  consulta (RFC 5589 e 3891; `nucleo::ligacao::refer_to_com_consulta`: o to-tag é a tag do PBX, o from-tag a
+  nossa), e com o NOTIFY 200 as duas pernas daqui saem como "transferida" (a consulta sai junto se o PBX não
+  derrubar). Desligar a consulta deixa a outra em espera na tela (o Espera tira). Três ligações, não: a terceira é
+  recusada como "Em outra ligação", e com a outra ainda tocando também. O telefone avisa a tela de toda espera
+  (`segurada`), venha do botão, do ligar ou do atender. A música só volta quando não sobra ligação atendida, e a
+  chamada em espera que sobra sozinha passa a tocar o toque de verdade. Conferido no KWin virtual com um PBX falso
+  que atende, segura, aceita o REFER e derruba a perna substituída, como o Asterisk: chamada em espera atendida,
+  recusada e desistida (perdida), Alternar, Falar antes, desligar a consulta, Espera de volta, e a transferência
+  (o REFER saiu na que estava em espera, com `Replaces=<call-id>%40…%3Bto-tag%3D<a do PBX>%3Bfrom-tag%3D<a
+  nossa>`; as duas no histórico como "Transferida"). **Falta o PBX de verdade** (três aparelhos: combinar com ele).
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**
@@ -446,7 +462,8 @@ aberto:
 
 1. Cancelamento de eco (webrtc-audio-processing, BSD), para quem usa caixa de som. Com headset já dá para usar.
 2. Tons do teclado (DTMF, RFC 4733: 5 pacotes de 20 ms + 3 de fim por tecla), espera e transferência sem consulta
-   (REFER) conferidos no PBX em 26/11, pelo app no Windows. Transferência com consulta fica para depois.
+   (REFER) conferidos no PBX em 26/11, pelo app no Windows. Transferência com consulta e segunda ligação em 28/11
+   (ver as decisões de 28/11), ainda sem o PBX de verdade.
 3. Puxar os ramais do Asterisk com o nome cadastrado: pelo AMI só de leitura, se o fornecedor do PBX liberar.
 4. A janela em **Tauri** (decisão de 26/11; no molde da Usina, do LinuxMachines: HTML puro, sem bundler). **Visível
    desde 26/11** (`janela/`): cadastro de conta, discar, atender, recusar, mudo, espera, mensagens, últimas chamadas,
@@ -499,4 +516,7 @@ aberto:
    automático (6, por conta ou quando o PBX pedir); aviso de recado e correio de voz (6, se os ramais tiverem caixa
    postal); links tel:/sip: e `--ligar`; abrir um endereço quando toca. Não trazer: IAX, H.323 e codecs antigos,
    vídeo e reuniões, chat fora do SIP, ZRTP, desvio pelo app (o PBX faz o siga-me), tela de captura (é discar o
-   código); TLS/SRTP só se o PBX ganhar TLS. Esperando ele escolher.
+   código); TLS/SRTP só se o PBX ganhar TLS. Ele escolheu em 28/11: feitos no mesmo dia a saída do toque, os
+   favoritos, as Automações (atender sozinho, "uma abinha com ícone de robozinho") e a segunda ligação com a
+   transferência com consulta; a conferência a três ("é bom ter") vem em seguida. O aviso de recado espera saber se
+   os ramais têm caixa postal.

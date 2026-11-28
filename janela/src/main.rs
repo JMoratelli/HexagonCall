@@ -148,6 +148,18 @@ async fn transfere(t: Tel<'_>, id: String, destino: String) -> Result<(), String
     t.transfere(&id, destino.trim()).await
 }
 
+/// A transferencia com consulta: quem esta em `id` passa para a `consulta`.
+#[tauri::command]
+async fn transfere_para(t: Tel<'_>, id: String, consulta: String) -> Result<(), String> {
+    t.transfere_para(&id, &consulta).await
+}
+
+/// Com duas ligacoes, troca a que esta no ar.
+#[tauri::command]
+async fn alterna(t: Tel<'_>, id: String) -> Result<(), String> {
+    t.alterna(&id).await
+}
+
 #[tauri::command]
 fn tira_do_mudo(t: Tel<'_>) -> Result<(), String> {
     t.tira_do_mudo()
@@ -661,6 +673,8 @@ fn main() -> std::process::ExitCode {
             para_teste_microfone,
             tons,
             transfere,
+            transfere_para,
+            alterna,
             ouve_toque,
             abrir_com_o_sistema,
             mensagem,

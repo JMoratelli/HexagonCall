@@ -182,6 +182,9 @@ struct Ligacao {
     encerrada: bool,
     /// O PBX aceitou a transferencia: o BYE que vier e o fim dela.
     transferida: bool,
+    /// Na transferencia com consulta: a outra perna, que sai junto quando a
+    /// transferencia se completa.
+    consulta: Option<String>,
 }
 
 /// O que o nosso SDP disse nesta ligacao. Uma renegociacao responde com o
@@ -910,6 +913,7 @@ impl Ua {
                 por_nos: false,
                 encerrada: false,
                 transferida: false,
+                consulta: None,
             },
         );
         let ua = Arc::clone(self);
@@ -1037,6 +1041,7 @@ impl Ua {
                 por_nos: false,
                 encerrada: false,
                 transferida: false,
+                consulta: None,
             },
         );
         info!(%id, %de, ?atender_em, "recebendo ligacao");
@@ -1196,46 +1201,82 @@ impl Ua {
     /// ele e derruba a nossa perna (BYE), que entra como "transferida".
     pub async fn transfere(&self, id: &str, destino: &str) -> Result<(), Erro> {
         let uri = self.uri(destino)?;
-        let dialogo = {
-            let ligacoes = trava(&self.ligacoes);
-            match ligacoes.get(id) {
-                Some(l) if l.atendida && !l.encerrada => l.dialogo.clone(),
-                Some(_) => return Err(Erro::EstadoErrado(id.to_string())),
-                None => return Err(Erro::SemLigacao(id.to_string())),
-            }
-        };
-        // Marca ANTES de mandar: o chan_sip manda o NOTIFY com o andamento 1 ms
-        // depois do 202, e ele pode ser tratado antes da resposta do REFER.
-        self.marca_transferida(id, true);
-        let resposta = dialogo.refer(format!("<{uri}>"), None, None).await;
-        match resposta {
-            Ok(Some(r)) if r.status_code.kind() == StatusCodeKind::Successful => {
-                info!(%id, destino, "transferencia aceita pelo PBX");
-                Ok(())
-            }
-            Ok(Some(r)) => {
-                self.marca_transferida(id, false);
-                Err(Erro::Resposta {
-                    codigo: r.status_code.code(),
-                    motivo: r.status_code.text().to_string(),
-                })
-            }
-            Ok(None) => {
-                self.marca_transferida(id, false);
-                Err(Erro::EstadoErrado(id.to_string()))
-            }
-            Err(e) => {
-                self.marca_transferida(id, false);
-                Err(e.into())
-            }
+        let dialogo = self.dialogo_atendido(id)?;
+        self.manda_refer(id, None, &dialogo, format!("<{uri}>"))
+            .await?;
+        info!(%id, destino, "transferencia aceita pelo PBX");
+        Ok(())
+    }
+
+    /// Transferencia com consulta (RFC 5589): passa `id` (a que ficou em
+    /// espera) para quem esta na `consulta` (`destino`), num REFER com o
+    /// Replaces do dialogo da consulta. O PBX junta os dois e as nossas duas
+    /// pernas saem como "transferida".
+    pub async fn transfere_para(
+        &self,
+        id: &str,
+        consulta: &str,
+        destino: &str,
+    ) -> Result<(), Erro> {
+        let uri = self.uri(destino)?;
+        let dialogo = self.dialogo_atendido(id)?;
+        let da_consulta = self.dialogo_atendido(consulta)?.id();
+        let refer_to = nucleo::ligacao::refer_to_com_consulta(
+            &uri.to_string(),
+            &da_consulta.call_id,
+            &da_consulta.remote_tag,
+            &da_consulta.local_tag,
+        );
+        self.manda_refer(id, Some(consulta), &dialogo, refer_to)
+            .await?;
+        info!(%id, %consulta, destino, "transferencia com consulta aceita pelo PBX");
+        Ok(())
+    }
+
+    fn dialogo_atendido(&self, id: &str) -> Result<InviteDialog, Erro> {
+        match trava(&self.ligacoes).get(id) {
+            Some(l) if l.atendida && !l.encerrada => Ok(l.dialogo.clone()),
+            Some(_) => Err(Erro::EstadoErrado(id.to_string())),
+            None => Err(Erro::SemLigacao(id.to_string())),
         }
     }
 
-    fn marca_transferida(&self, id: &str, sim: bool) {
+    /// Manda o REFER e espera o 2xx. Marca ANTES de mandar: o chan_sip manda o
+    /// NOTIFY com o andamento 1 ms depois do 202, e ele pode ser tratado antes
+    /// da resposta do REFER. Sem o 2xx, desmarca.
+    async fn manda_refer(
+        &self,
+        id: &str,
+        consulta: Option<&str>,
+        dialogo: &InviteDialog,
+        refer_to: String,
+    ) -> Result<(), Erro> {
+        self.marca_transferida(id, true, consulta);
+        if let Some(c) = consulta {
+            self.marca_transferida(c, true, None);
+        }
+        let erro = match dialogo.refer(refer_to, None, None).await {
+            Ok(Some(r)) if r.status_code.kind() == StatusCodeKind::Successful => return Ok(()),
+            Ok(Some(r)) => Erro::Resposta {
+                codigo: r.status_code.code(),
+                motivo: r.status_code.text().to_string(),
+            },
+            Ok(None) => Erro::EstadoErrado(id.to_string()),
+            Err(e) => e.into(),
+        };
+        self.marca_transferida(id, false, None);
+        if let Some(c) = consulta {
+            self.marca_transferida(c, false, None);
+        }
+        Err(erro)
+    }
+
+    fn marca_transferida(&self, id: &str, sim: bool, consulta: Option<&str>) {
         if let Some(l) = trava(&self.ligacoes).get_mut(id)
             && !l.encerrada
         {
             l.transferida = sim;
+            l.consulta = consulta.map(str::to_string);
         }
     }
 
@@ -1255,9 +1296,11 @@ impl Ua {
         let Some(codigo) = codigo_do_sipfrag(&String::from_utf8_lossy(&req.body)) else {
             return;
         };
-        let transferindo = trava(&self.ligacoes)
+        let (transferindo, consulta) = trava(&self.ligacoes)
             .get(call_id)
-            .is_some_and(|l| l.transferida && !l.encerrada);
+            .map_or((false, None), |l| {
+                (l.transferida && !l.encerrada, l.consulta.clone())
+            });
         if !transferindo {
             return;
         }
@@ -1266,9 +1309,18 @@ impl Ua {
             if let Err(e) = self.desliga(call_id).await {
                 warn!(id = %call_id, "desligar depois da transferencia: {e}");
             }
+            // A consulta: o PBX costuma derrubar ele mesmo (o Replaces); se
+            // nao derrubou, sai junto.
+            if let Some(c) = consulta {
+                match self.desliga(&c).await {
+                    Ok(()) | Err(Erro::SemLigacao(_)) => {}
+                    Err(e) => warn!(id = %c, "desligar a consulta depois da transferencia: {e}"),
+                }
+            }
         } else if codigo >= 300 {
-            if let Some(l) = trava(&self.ligacoes).get_mut(call_id) {
-                l.transferida = false;
+            self.marca_transferida(call_id, false, None);
+            if let Some(c) = &consulta {
+                self.marca_transferida(c, false, None);
             }
             warn!(id = %call_id, codigo, "a transferencia nao se completou: a ligacao segue");
             self.avisa(Evento::TransferenciaFalhou {

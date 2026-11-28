@@ -272,6 +272,15 @@ pub enum Aviso {
         conta: String,
         ramal: String,
         nome: Option<String>,
+        /// Chegou com outra ligacao atendida (chamada em espera): toca
+        /// discreta, e atender poe a outra em espera.
+        espera: bool,
+    },
+    /// Nos pusemos (`sim`) ou tiramos a ligacao da espera, pela tela ou pelo
+    /// telefone (ligar ou atender com outra em andamento, alternar).
+    Segurada {
+        id: String,
+        sim: bool,
     },
     /// A que chegou foi atendida sozinha (Automacoes): a tela diz por que.
     AtendeuSozinho {
@@ -1167,8 +1176,20 @@ impl Telefone {
                     let Some(c) = trava(&self.chamadas).remove(&id) else {
                         continue;
                     };
-                    if c.atendida {
+                    let (sobra_atendida, sobra_tocando) = {
+                        let chamadas = trava(&self.chamadas);
+                        (
+                            chamadas.values().any(|c| c.atendida),
+                            chamadas.len() == 1
+                                && chamadas.values().all(|c| c.entrada && !c.atendida),
+                        )
+                    };
+                    if c.atendida && !sobra_atendida {
                         self.musica.retoma();
+                    }
+                    // A chamada em espera tocava discreta: sem a outra, toca o toque de verdade.
+                    if c.atendida && sobra_tocando {
+                        self.toca_o_toque(&self.guarda.preferencias()).await;
                     }
                     let item = ItemHistorico {
                         quando: c.inicio,
@@ -1452,7 +1473,14 @@ impl Telefone {
         nome: Option<String>,
         pedido: Option<u32>,
     ) {
-        let ocupado = !trava(&self.chamadas).is_empty();
+        // Chamada em espera (28/11): com uma ligacao so, ja atendida, a nova
+        // toca discreta. Com duas, ou com a outra ainda tocando, recusa.
+        let (ocupado, espera) = {
+            let chamadas = trava(&self.chamadas);
+            let espera = chamadas.len() == 1 && chamadas.values().all(|c| c.atendida);
+            (!chamadas.is_empty(), espera)
+        };
+        debug!(%id, ocupado, espera, "chegando");
         trava(&self.chamadas).insert(
             id.clone(),
             Chamada {
@@ -1473,8 +1501,8 @@ impl Telefone {
             },
         );
         let preferencias = self.guarda.preferencias();
-        let nao_perturbe = !ocupado && preferencias.em_nao_perturbe();
-        if ocupado || nao_perturbe {
+        let nao_perturbe = (!ocupado || espera) && preferencias.em_nao_perturbe();
+        if (ocupado && !espera) || nao_perturbe {
             if nao_perturbe {
                 info!(%id, "nao perturbe: recusando a que chegou");
                 if let Some(c) = trava(&self.chamadas).get_mut(&id) {
@@ -1496,13 +1524,21 @@ impl Telefone {
         }
         let quem = nome.clone().unwrap_or_else(|| ramal.clone());
         self.notificacoes.chegando(&self.app, &id, &quem, &ramal);
-        self.toca_o_toque(&preferencias).await;
+        // Em espera, o toque cheio atrapalharia a ligacao: a tela da um bipe.
+        if !espera {
+            self.toca_o_toque(&preferencias).await;
+        }
         self.avisa(Aviso::Recebendo {
             id: id.clone(),
             conta: conta.to_string(),
             ramal,
             nome,
+            espera,
         });
+        // Atender sozinho a chamada em espera tiraria a atual do ar sem aviso.
+        if espera {
+            return;
+        }
         if let Some(segundos) = quando_atender_sozinho(&preferencias, pedido) {
             let tel = Arc::clone(self);
             tauri::async_runtime::spawn(async move { tel.atende_sozinho(id, segundos).await });
@@ -1661,7 +1697,7 @@ impl Telefone {
     pub fn troca_microfone(&self, microfone: Option<String>) -> Result<(), String> {
         let id = trava(&self.chamadas)
             .iter()
-            .find(|(_, c)| c.atendida)
+            .find(|(_, c)| c.atendida && !c.espera)
             .map(|(id, _)| id.clone())
             .ok_or("nenhuma ligação em andamento")?;
         let referencia = trava(&self.chamadas)
@@ -1693,9 +1729,26 @@ impl Telefone {
         self.guarda.grava_preferencias(&p)
     }
 
+    /// Liga. Com uma ligacao atendida, ela vai para a espera antes (a
+    /// consulta antes de transferir, 28/11); com duas, ou uma ainda tocando,
+    /// nao.
     pub async fn liga(&self, destino: &str, conta: Option<&str>) -> Result<String, String> {
-        if !trava(&self.chamadas).is_empty() {
-            return Err("já tem uma ligação: desligue antes de ligar de novo".into());
+        let segurar = {
+            let chamadas = trava(&self.chamadas);
+            match chamadas.len() {
+                0 => None,
+                1 => Some(
+                    chamadas
+                        .iter()
+                        .find(|(_, c)| c.atendida)
+                        .map(|(id, c)| (id.clone(), c.espera))
+                        .ok_or("a outra ligação ainda não foi atendida")?,
+                ),
+                _ => return Err("já tem duas ligações: desligue uma antes de ligar".into()),
+            }
+        };
+        if let Some((outra, false)) = segurar {
+            self.espera(&outra, true).await?;
         }
         let (conta, ua) = self.ua_para_ligar(conta)?;
         let a = self.audio();
@@ -1728,6 +1781,14 @@ impl Telefone {
 
     pub async fn atende(&self, id: &str) -> Result<(), String> {
         let ua = self.ua_da_chamada(id)?;
+        // A chamada em espera: a atual vai para a espera antes.
+        let no_ar = trava(&self.chamadas)
+            .iter()
+            .find(|(outra, c)| outra.as_str() != id && c.atendida && !c.espera)
+            .map(|(outra, _)| outra.clone());
+        if let Some(outra) = no_ar {
+            self.espera(&outra, true).await?;
+        }
         // O toque sai antes de abrir o audio da ligacao (pode ser a mesma saida).
         self.para_o_toque();
         let a = self.audio();
@@ -1777,7 +1838,44 @@ impl Telefone {
         if let Some(c) = trava(&self.chamadas).get_mut(id) {
             c.espera = sim;
         }
+        self.avisa(Aviso::Segurada {
+            id: id.to_string(),
+            sim,
+        });
         Ok(())
+    }
+
+    /// Com duas ligacoes: a que esta no ar vai para a espera e `id` volta.
+    pub async fn alterna(&self, id: &str) -> Result<(), String> {
+        let no_ar = trava(&self.chamadas)
+            .iter()
+            .find(|(outra, c)| outra.as_str() != id && c.atendida && !c.espera)
+            .map(|(outra, _)| outra.clone());
+        if let Some(outra) = no_ar {
+            self.espera(&outra, true).await?;
+        }
+        self.espera(id, false).await
+    }
+
+    /// A transferencia com consulta: quem esta em `id` (em espera) passa a
+    /// falar com quem esta na `consulta`, e as duas pernas daqui saem.
+    pub async fn transfere_para(&self, id: &str, consulta: &str) -> Result<(), String> {
+        let (conta, destino) = {
+            let chamadas = trava(&self.chamadas);
+            let a = chamadas.get(id).ok_or("essa ligação já acabou")?;
+            let b = chamadas.get(consulta).ok_or("a outra ligação já acabou")?;
+            if !(a.atendida && b.atendida) {
+                return Err("as duas ligações precisam estar atendidas".into());
+            }
+            if a.conta != b.conta {
+                return Err("as duas ligações precisam ser da mesma conta".into());
+            }
+            (a.conta.clone(), b.ramal.clone())
+        };
+        let ua = self.ua_da_conta(&conta).ok_or("a conta parou")?;
+        ua.transfere_para(id, consulta, &destino)
+            .await
+            .map_err(|e| e.to_string())
     }
 
     pub async fn mensagem(

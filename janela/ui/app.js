@@ -227,6 +227,7 @@ function renderLeft () {
   else if (c.kind === 'active' && state.panel === 'dtmf') html = dtmfPanel(c)
   else if (c.kind === 'active' && state.panel === 'transfer') html = transferPanel(c)
   else html = callPanel(c)
+  if (c && state.outra) html = cartaoOutra(state.outra, c) + html
   el.innerHTML = '<div class="lattice" aria-hidden="true"></div>' + html
   if (c && (c.kind === 'incoming' || (c.kind === 'active' && recente('conectou', 900)))) favoOnda(el, c.kind === 'active')
   if (!c && !state.fim && Date.now() - fx.voltou < 400) el.classList.add('fx-volta')
@@ -390,6 +391,22 @@ function callPanel (c) {
     '<button type="button" class="cpb" data-act="panel" data-v="transfer">' + ic('transfer') + 'Transferir</button></div></div>' +
     '<button type="button" class="hangbtn" data-act="hangup">' + ic('hang') + 'Desligar</button>'
 }
+// A outra ligacao, no topo do painel (28/11): a chamada em espera tocando (Recusar, Atender: a do ar vai para a
+// espera), ou a que esta em espera (Alternar; Transferir passa ela para quem esta no ar e as duas daqui saem).
+function cartaoOutra (o, c) {
+  const d = pessoa(o.r)
+  // O nome numa linha e os botoes embaixo, meio a meio: lado a lado, o nome nao cabia (28/11).
+  const quem = sub => av(d) + '<div class="tx"><b>' + esc(d.n) + '</b><small>' + sub + '</small></div>'
+  if (o.kind === 'incoming') {
+    return '<div class="outra chega" role="alert">' + quem('Ligando' + (d.conhecido ? ' · ' + esc(o.r) : '') + ' · chamada em espera') +
+      '<div class="acoes"><button type="button" class="btn sm" data-act="outra-recusa">Recusar</button><button type="button" class="btn sm go" data-act="outra-atende">' + ic('phone') + 'Atender</button></div></div>'
+  }
+  const noAr = c.kind === 'active' && c.id
+  const tempo = o.t0 ? ' · <span id="outra-timer">' + fmt((Date.now() - o.t0) / 1000) + '</span>' : ''
+  return '<div class="outra">' + quem((o.held ? 'Em espera' : 'Na linha') + tempo) +
+    (noAr ? '<div class="acoes"><button type="button" class="btn sm" data-act="alterna" title="Falar com ' + esc(primeiro(d)) + ' (' + esc(primeiro(pessoa(c.r))) + ' vai para a espera)">Alternar</button>' +
+      '<button type="button" class="btn sm prim" data-act="junta" title="Passar ' + esc(primeiro(d)) + ' para ' + esc(primeiro(pessoa(c.r))) + ' e sair das duas ligações">' + ic('transfer') + 'Transferir</button></div>' : '') + '</div>'
+}
 function dtmfPanel (c) {
   return '<div class="phead"><b>Teclado · ' + esc(primeiro(pessoa(c.r))) + '</b><span class="muted tab" id="cp-timer">' + fmt((Date.now() - c.t0) / 1000) + '</span></div>' +
     '<label class="dial-disp"><input id="dtmf-disp" type="text" readonly tabindex="-1" aria-label="Tons enviados" placeholder="Tons vão para a ligação" value="' + esc(state.dtmf) + '"></label>' +
@@ -401,7 +418,8 @@ function transferPanel (c) {
   return '<div class="phead"><b>Transferir ' + esc(primeiro(d)) + ' para</b><span class="muted tab" id="cp-timer">' + fmt((Date.now() - c.t0) / 1000) + '</span></div>' +
     '<label class="dial-disp"><input id="dial-transfer" type="text" autocomplete="off" spellcheck="false" aria-label="Ramal para transferir" placeholder="Ramal ou número" value="' + esc(state.dialT) + '">' +
     '<button type="button" class="iconbtn sm" data-act="dialback" data-m="transfer" aria-label="Apagar o último" title="Apagar" tabindex="-1">' + ic('back') + '</button></label>' +
-    '<p class="mhint">A ligação vai direto para o ramal digitado, e a sua sai (transferência sem consulta).</p>' + padHTML('transfer') +
+    '<p class="mhint">' + (state.outra ? 'A ligação vai direto para o ramal digitado, e a sua sai.' : 'Transferir vai direto, e a sua sai. Falar antes deixa ' + esc(primeiro(d)) + ' em espera enquanto você fala com o ramal.') + '</p>' + padHTML('transfer') +
+    (state.outra ? '' : '<button type="button" class="ghostbtn" data-act="consulta">' + ic('phone') + 'Falar antes</button>') +
     '<div class="two"><button type="button" class="ghostbtn" data-act="panel" data-v="call">Voltar</button><button type="button" class="callbtn" data-act="transfere">' + ic('transfer') + 'Transferir</button></div>'
 }
 function incomingPanel (c) {
@@ -880,9 +898,12 @@ async function salvaForm () {
 async function startCall (r) {
   r = r == null ? '' : String(r).trim()
   if (!r) return toast('Digite um ramal ou número.')
-  if (state.call) return toast('Já tem uma ligação. Desligue antes de ligar de novo.')
+  // Com uma ligacao atendida, ela vai para a espera e a nova sai (a consulta, 28/11); com duas, nao.
+  const consulta = state.call && state.call.kind === 'active' && !state.outra
+  if (state.call && !consulta) return toast(state.outra ? 'Já tem duas ligações. Desligue uma antes.' : 'Já tem uma ligação. Desligue antes de ligar de novo.')
   if (!state.contas.length) return toast('Cadastre uma conta antes de ligar.')
   closePop(); acabaFim(); marcaFx('liga')
+  if (consulta) state.outra = state.call // o "segurada" do telefone marca a espera
   state.call = { id: null, kind: 'outgoing', r, tocando: false }
   state.panel = 'call'; state.dial = ''
   if (state.view === 'chamadas') renderLeft(); renderStrip()
@@ -891,9 +912,16 @@ async function startCall (r) {
     state.contaLigacao = null
     state.call.id = await invoke('liga', { destino: r, conta })
   } catch (e) {
-    state.call = null; refresh(); toast('Não liguei: ' + erroDe(e))
+    state.call = state.outra || null; state.outra = null; refresh(); toast('Não liguei: ' + erroDe(e))
   }
 }
+// Duas ligacoes (28/11): state.call e a que esta no ar (ou a ultima mexida); state.outra, a segunda (em espera, ou a
+// chamada em espera tocando). Quando a do ar vai para a espera e a outra volta, as duas trocam de lugar.
+function arrumaLigacoes () {
+  const c = state.call, o = state.outra
+  if (c && o && o.kind === 'active' && !o.held && (c.held || c.kind !== 'active')) { state.call = o; state.outra = c }
+}
+const daOutra = id => state.outra && state.outra.id === id
 const daChamada = id => state.call && state.call.id === id
 function mandaTom (k) {
   const c = state.call; if (!c || c.kind !== 'active') return
@@ -939,7 +967,9 @@ const SONS = {
   fim: () => state.prefs.sons === 'classicos'
     ? [0, 0.35, 0.7].forEach(t => nota(425, t, 0.25, 0.04, true))
     : (nota(659.25, 0, 0.18, 0.04), nota(440, 0.16, 0.32, 0.04)),
-  mensagem: () => { nota(987.77, 0, 0.14, 0.035); nota(1318.5, 0.08, 0.22, 0.03) }
+  mensagem: () => { nota(987.77, 0, 0.14, 0.035); nota(1318.5, 0.08, 0.22, 0.03) },
+  // A chamada em espera: dois bipes curtos e baixos a cada 4 s, por cima da ligacao (o toque cheio nao toca).
+  espera: () => repete(() => { nota(880, 0, 0.12, 0.02); nota(880, 0.25, 0.12, 0.02) }, 4000)
 }
 
 // ---- Avisos do telefone ----
@@ -980,12 +1010,28 @@ function recebe (a) {
       break
     case 'recebendo':
       if (a.nome) state.nomes[a.ramal] = a.nome
+      if (a.espera && state.call) {
+        // Chamada em espera: o cartao de cima, com bipes baixos; a ligacao do ar segue.
+        state.outra = { id: a.id, kind: 'incoming', r: a.ramal, conta: a.conta }
+        SONS.espera()
+        if (state.view === 'chamadas') renderLeft(); else toast(pessoa(a.ramal).n + ' está ligando (chamada em espera, na aba Chamadas).')
+        renderStrip()
+        break
+      }
       acabaFim(); marcaFx('entra')
       { const ouvindo = $('#ouvindo audio'); if (ouvindo) ouvindo.pause() }
       state.call = { id: a.id, kind: 'incoming', r: a.ramal, conta: a.conta }
       state.panel = 'call' // o toque, o telefone toca (no alto-falante escolhido ou em todos)
       if (state.view === 'chamadas') renderLeft(); renderStrip()
       break
+    case 'segurada': {
+      const x = daChamada(a.id) ? state.call : daOutra(a.id) ? state.outra : null
+      if (!x) break
+      x.held = a.sim
+      arrumaLigacoes()
+      if (state.view === 'chamadas') renderLeft(); renderStrip()
+      break
+    }
     case 'atendeu-sozinho':
       if (state.call && state.call.id === a.id) toast('Atendida sozinha (Ajustes → Automações).')
       break
@@ -993,6 +1039,14 @@ function recebe (a) {
       if (daChamada(a.id) && !state.call.tocando) { state.call.tocando = true; SONS.chamando(); if (state.view === 'chamadas') renderLeft(); renderStrip() }
       break
     case 'atendida':
+      if (daOutra(a.id)) {
+        // A chamada em espera atendida: a do ar ja foi para a espera, e a nova vem para o ar.
+        paraSom(); marcaFx('conectou')
+        Object.assign(state.outra, { kind: 'active', t0: Date.now(), codec: a.codec, gravando: a.gravando, held: false })
+        arrumaLigacoes()
+        if (state.view === 'chamadas') renderLeft(); renderStrip()
+        break
+      }
       if (daChamada(a.id) || (state.call && !state.call.id && state.call.kind === 'outgoing')) {
         paraSom(); marcaFx('conectou')
         Object.assign(state.call, { id: a.id, kind: 'active', t0: Date.now(), codec: a.codec, gravando: a.gravando })
@@ -1025,7 +1079,17 @@ function recebe (a) {
     case 'erro': toast(a.texto); break
     case 'encerrada': {
       state.hist.push(a.item)
-      if (daChamada(a.id)) { const era = state.call.kind; comecaFim(state.call, a.item); paraSom(); state.call = null; if (era !== 'incoming') SONS.fim() }
+      if (daOutra(a.id)) {
+        // A segunda acabou (desligaram, ou a chamada em espera desistiu): a do ar segue sozinha.
+        if (state.outra.kind === 'incoming') paraSom()
+        state.outra = null
+      } else if (daChamada(a.id) && state.outra) {
+        // A do ar acabou com outra: a em espera vem para a tela, ainda em espera (o Espera tira); a chamada em espera
+        // que tocava passa a tocar de verdade (o telefone toca o toque).
+        paraSom()
+        if (state.call.kind !== 'incoming') SONS.fim()
+        state.call = state.outra; state.outra = null; state.panel = 'call'
+      } else if (daChamada(a.id)) { const era = state.call.kind; comecaFim(state.call, a.item); paraSom(); state.call = null; if (era !== 'incoming') SONS.fim() }
       const d = pessoa(a.item.ramal)
       // Na aba Chamadas, o fim no lugar do teclado ja diz o que houve; o aviso de baixo fica para as outras abas.
       if (state.view !== 'chamadas') toast(peloNaoPerturbe(a.item) ? 'Ligação de ' + d.n + ' recusada: não perturbe.' : perdida(a.item) ? 'Ligação perdida de ' + d.n + '.' : emOutroRamal(a.item) ? 'Ligação de ' + d.n + ' atendida em outro ramal.' : transferida(a.item) ? 'Ligação transferida · ' + fmt(a.item.duracao) : a.item.atendida ? 'Ligação encerrada · ' + fmt(a.item.duracao) : a.item.fim)
@@ -1195,9 +1259,31 @@ document.addEventListener('click', async e => {
     case 'mute':
       if (c && c.kind === 'active' && await acao('mudo', { id: c.id, sim: !c.muted }, 'Não mudei o mudo')) { c.muted = !c.muted; if (state.view === 'chamadas') renderLeft(); renderStrip() }
       break
-    case 'hold':
-      if (c && c.kind === 'active' && await acao('espera', { id: c.id, sim: !c.held }, 'A espera não funcionou')) { c.held = !c.held; renderLeft(); renderStrip() }
+    case 'consulta': {
+      const t = state.dialT.trim()
+      if (!t) { toast('Digite o ramal com quem falar antes.'); break }
+      state.panel = 'call'
+      await startCall(t)
       break
+    }
+    case 'outra-atende':
+      if (state.outra && state.outra.kind === 'incoming') { paraSom(); await acao('atende', { id: state.outra.id }, 'Não atendi') }
+      break
+    case 'outra-recusa':
+      if (state.outra && state.outra.kind === 'incoming') { paraSom(); await acao('desliga', { id: state.outra.id }, 'Não recusei') }
+      break
+    case 'alterna':
+      if (state.outra && state.outra.kind === 'active') await acao('alterna', { id: state.outra.id }, 'Não alternei')
+      break
+    case 'junta':
+      if (state.outra && state.outra.kind === 'active' && c && c.kind === 'active' && await acao('transfere_para', { id: state.outra.id, consulta: c.id }, 'Não transferi')) toast('Transferindo ' + primeiro(pessoa(state.outra.r)) + ' para ' + primeiro(pessoa(c.r)) + '…')
+      break
+    case 'hold': {
+      // O valor pedido, nao o inverso do atual: o "segurada" do telefone pode chegar antes da resposta (28/11).
+      const sim = !(c && c.held)
+      if (c && c.kind === 'active' && await acao('espera', { id: c.id, sim }, 'A espera não funcionou')) { c.held = sim; arrumaLigacoes(); renderLeft(); renderStrip() }
+      break
+    }
     case 'nova-conta': if (oculta() && !primeiraConta()) break; novoForm(null); state.secao = 'contas'; if (state.view !== 'ajustes') go('ajustes'); else renderView(); { const i = document.querySelector('#fconta input'); if (i) i.focus() } break
     case 'edita-conta': if (oculta()) break; novoForm(state.contas.find(x => x.id === v)); renderView(); break
     case 'form-cancela': state.form = null; renderView(); break
@@ -1426,6 +1512,8 @@ document.addEventListener('submit', e => {
 })
 window.addEventListener('resize', () => { if (!$('#pop').hidden) closePop() })
 setInterval(() => {
+  const o = state.outra, ot = $('#outra-timer')
+  if (o && o.t0 && ot) ot.textContent = fmt((Date.now() - o.t0) / 1000)
   const c = state.call
   if (!c || c.kind !== 'active') return
   const s = fmt((Date.now() - c.t0) / 1000)

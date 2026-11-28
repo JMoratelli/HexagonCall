@@ -129,6 +129,29 @@ impl Fim {
     }
 }
 
+/// O Refer-To da transferencia com consulta (RFC 5589): o destino com o
+/// Replaces do dialogo da consulta (RFC 3891), escapado como cabecalho da URI.
+/// Quem recebe (o PBX) compara o to-tag com a tag dele e o from-tag com a
+/// nossa: o to-tag e a tag do outro lado do dialogo.
+pub fn refer_to_com_consulta(uri: &str, call_id: &str, tag_dele: &str, tag_nossa: &str) -> String {
+    let replaces = format!("{call_id};to-tag={tag_dele};from-tag={tag_nossa}");
+    format!("<{uri}?Replaces={}>", escapa_na_uri(&replaces))
+}
+
+/// Escapa (%XX) tudo o que nao e "unreserved" da RFC 3261 (o @ do Call-ID, o
+/// ; e o = do Replaces).
+fn escapa_na_uri(texto: &str) -> String {
+    let mut saida = String::with_capacity(texto.len() * 3);
+    for b in texto.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            saida.push(char::from(b));
+        } else {
+            saida.push_str(&format!("%{b:02X}"));
+        }
+    }
+    saida
+}
+
 /// O PBX pede para atender sozinho (o interfone): `X-AUTOANSWER: true`,
 /// `Call-Info` com `answer-after=N` ou "auto answer" (os do MicroSIP) e
 /// `Alert-Info` com `alert-autoanswer`, "auto answer" ou `intercom` (o de
@@ -174,6 +197,19 @@ fn answer_after(valor: &str) -> Option<u32> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_refer_to_da_consulta_leva_o_replaces_escapado() {
+        assert_eq!(
+            refer_to_com_consulta(
+                "sip:1003@pbx.exemplo.com.br",
+                "a1b2@192.0.2.10",
+                "as-77",
+                "nos 9"
+            ),
+            "<sip:1003@pbx.exemplo.com.br?Replaces=a1b2%40192.0.2.10%3Bto-tag%3Das-77%3Bfrom-tag%3Dnos%209>"
+        );
+    }
 
     #[test]
     fn o_pbx_pede_para_atender_de_varios_jeitos() {

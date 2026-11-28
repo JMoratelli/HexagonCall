@@ -241,8 +241,11 @@ dele: a próxima versão só sai com tudo pronto.
   diz se a conexão daqui estava instável. Testado com os casos na lógica pura e o motor contando sem perda no
   127.0.0.1. Na bancada (`bancada liga --qualidade`, que mede e avalia como o app), no PBX de verdade e pela rede
   com fio (28/11): a sonda volta em 28 a 30 ms, a variação fica em 0 ms (a pior, 3 ms) e chegam 100 de 100
-  pacotes, bem longe dos limites. Foram só 4 s de áudio do PBX: o *43, o teste de eco de outros PBX, ali é "número
-  não é válido". **Falta** uma ligação longa (um número que atenda sozinho) e uma com perda daqui (pelo Wi-Fi).
+  pacotes, bem longe dos limites (o *43, o teste de eco de outros PBX, ali é "número não é válido": só 4 s de
+  áudio). Ligação boa de 90 s (28/11), para um celular no Wi-Fi e pela VPN, com música tocando do outro lado: todas
+  as janelas no nível 3, perda 0%, variação de 4 a 12 ms, sonda de 38 a 50 ms; a música chegou sem buraco. Os
+  limites ficam como estão: o fraco começa três a quatro vezes acima de uma ligação boa. **Falta** ver o aviso de
+  verdade: o "do outro lado" (o celular longe do Wi-Fi) e o "daqui" (esta ponta no Wi-Fi ruim).
 
 ## Backlog do Windows
 

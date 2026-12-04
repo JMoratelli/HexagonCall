@@ -124,8 +124,10 @@ const EN = {
   'O mesmo da voz': 'Same as the call audio', 'Todos os alto-falantes': 'All speakers', 'Um que não está conectado': 'One that is not connected',
   'Volume máximo enquanto toca': 'Maximum volume while ringing',
   'Sobe a saída a 100% e tira o mudo enquanto toca. Quando para, volta ao volume de antes.': 'Raises the output to 100% and unmutes it while ringing. When it stops, the volume goes back to what it was.',
-  'Sons da janela': 'Window sounds', Estilo: 'Style', 'Chamando, teclas, fim da ligação e mensagem.': 'Ringback, keys, call end and message.',
-  'Estilo dos sons': 'Sound style', Modernos: 'Modern', Clássicos: 'Classic', 'Ouvir o chamando': 'Play the ringback',
+  'Sons da ligação': 'Call sounds', Estilo: 'Style',
+  'Chamando, ocupado, fim da ligação e chamada em espera, no alto-falante da voz. Também as teclas e a mensagem.': 'Ringback, busy, call end and call waiting, on the voice speaker. Also the keys and the message.',
+  'Estilo dos sons': 'Sound style', Modernos: 'Modern', Clássicos: 'Classic', Chamando: 'Ringback', Ocupado: 'Busy',
+  'Fim da ligação': 'Call end', 'Ouvir: Chamando': 'Play: Ringback', 'Ouvir: Ocupado': 'Play: Busy', 'Ouvir: Fim da ligação': 'Play: Call end',
   'O que o app faz sozinho, sem ninguém tocar nele.': 'What the app does on its own, without anyone touching it.',
   'Atender sozinho': 'Auto-answer', Nunca: 'Never', 'Quando o PBX pedir': 'When the PBX asks',
   'O PBX pede no convite da ligação, como num interfone: Call-Info com answer-after, Alert-Info de atendimento automático ou X-AUTOANSWER. No Asterisk, é o SIPAddHeader no plano de discagem.': 'The PBX asks in the call invite, like an intercom: Call-Info with answer-after, an auto-answer Alert-Info or X-AUTOANSWER. In Asterisk, it is SIPAddHeader in the dialplan.',
@@ -186,11 +188,45 @@ const EN = {
   'Neste computador, o não perturbe não está disponível.': 'On this computer, do not disturb is not available.',
   'número inválido': 'invalid number', 'ramal inválido': 'invalid extension', 'sem pasta de configuração no sistema': 'no configuration folder on this system',
   'sem pasta para as gravações neste sistema': 'no folder for recordings on this system', 'o PBX nao respondeu': "the PBX didn't answer",
-  'o outro lado nao aceita tons do teclado (telephone-event)': "the other side doesn't accept keypad tones (telephone-event)"
+  'o outro lado nao aceita tons do teclado (telephone-event)': "the other side doesn't accept keypad tones (telephone-event)",
+  // A agenda (04/12) e o flavor pela tela
+  Agenda: 'Directory', 'Buscar nome, setor ou ramal': 'Search name, department or extension', 'Mostrar na agenda': 'Show in the directory', Todos: 'All',
+  'Lendo a agenda…': 'Reading the directory…', 'Lendo…': 'Reading…', 'Endereço da lista': 'List address', Situação: 'Status', Atualizar: 'Refresh', Tirar: 'Remove',
+  'Os ramais de todos, lidos de um endereço e agrupados (por filial, por setor). No app a agenda é só leitura: o que muda, muda na origem.':
+    "Everyone's extensions, read from an address and grouped (by branch, by department). In the app the directory is read-only: changes are made at the source.",
+  'Uma lista em JSON, em grupos (como a do portal de ramais) ou plana. É lida ao abrir e a cada hora, e fica guardada para quando a rede faltar.':
+    'A JSON list, in groups (like an extensions portal) or flat. It is read when the app opens and every hour, and kept for when the network is down.',
+  'http://servidor/api/ramais': 'http://server/api/extensions',
+  'Tirar a agenda? Ramais volta a mostrar só quem já ligou.': 'Remove the directory? Extensions goes back to showing only who has called.',
+  'Sem endereço: Ramais mostra só quem já ligou.': 'No address: Extensions shows only who has called.',
+  'Aparece quem já ligou ou mandou mensagem.': 'Shows who has called or sent a message.',
+  'Aparece quem já ligou ou mandou mensagem. Para ver todos os ramais, ponha o endereço da agenda em Ajustes → Agenda.':
+    'Shows who has called or sent a message. To see every extension, add the directory address in Settings → Directory.',
+  'Agenda salva.': 'Directory saved.', 'Agenda tirada.': 'Directory removed.', 'Agenda atualizada.': 'Directory refreshed.',
+  'Não atualizou': "Couldn't refresh", 'Não atualizou agora': "Couldn't refresh now",
+  'Hexagon Call, em verde, ou M Calls, em vermelho. A janela e a bandeja mudam na hora; as notificações, quando o app abrir de novo.':
+    'Hexagon Call, in green, or M Calls, in red. The window and the tray change right away; the notifications, the next time the app opens.',
+  'Definido neste computador por quem administra.': 'Set on this computer by the administrator.',
+  'o endereço da agenda começa com http:// ou https://': 'the directory address starts with http:// or https://',
+  'a agenda não está num formato conhecido (uma lista em JSON, em grupos ou plana)': "the directory isn't in a known format (a JSON list, in groups or flat)",
+  'a agenda não tem nenhum número que se disque': 'the directory has no number that can be dialed', 'o endereço da agenda mudou': 'the directory address changed',
+  'o servidor da agenda não respondeu a tempo': "the directory server didn't answer in time", 'a resposta é grande demais para uma agenda': 'the answer is too big for a directory'
 }
 
 const BOA = { boa: 'Good', fraca: 'Weak', ruim: 'Poor' }
+// "às 14:32" ou "em 03/12 às 14:32" (quandoFoi, na app.js).
+const quando = t => t.replace(/^em (\d\d\/\d\d) às /, 'on $1 at ').replace(/^às /, 'at ')
+const qtd = (n, um, varios) => n + ' ' + (n === '1' ? um : varios)
 const EN_PADROES = [
+  // A agenda (04/12)
+  [/^Agenda: (\d+) ramai?s? em (\d+) grupos?(?: · lida (.+?))?\.(?: Não atualizou agora: (.+)\.)?$/, m =>
+    `Directory: ${qtd(m[1], 'extension', 'extensions')} in ${qtd(m[2], 'group', 'groups')}${m[3] ? ' · read ' + quando(m[3]) : ''}.${m[4] ? " Couldn't refresh now: " + tr(m[4]) + '.' : ''}`],
+  [/^(\d+) ramai?s? em (\d+) grupos?(?:, lida (.+?))?\.$/, m => `${qtd(m[1], 'extension', 'extensions')} in ${qtd(m[2], 'group', 'groups')}${m[3] ? ', read ' + quando(m[3]) : ''}.`],
+  [/^A agenda não carregou: (.+)\.$/, m => `The directory didn't load: ${tr(m[1])}.`],
+  [/^Não atualizou: (.+)$/, m => `Couldn't refresh: ${tr(m[1])}`],
+  [/^Endereço salvo, mas a lista não veio: (.+)$/, m => `Address saved, but the list didn't come: ${tr(m[1])}`],
+  [/^o servidor respondeu (\d+)$/, m => `the server answered ${m[1]}`],
+  [/^a agenda tem (\d+) contatos, mais que os (\d+) que o app aceita$/, m => `the directory has ${m[1]} contacts, more than the ${m[2]} the app takes`],
   // O que o PBX respondeu (a pilula da conta e o status)
   [/^o PBX respondeu em (\d+) ms, há (\d+) (s|min)$/, m => `the PBX answered in ${tr(m[1])} ms, ${tr(m[2])} ${tr(m[3])} ago`],
   [/^sem resposta desde (\d\d:\d\d); tenta de novo sozinho a cada 30 s$/, m => `no answer since ${tr(m[1])}; retrying on its own every 30 s`],

@@ -11,6 +11,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agenda;
 #[cfg(target_os = "linux")]
 mod atalho;
 mod atualizador;
@@ -140,6 +141,11 @@ async fn ouve_toque(t: Tel<'_>, toque: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn ouve_tom(t: Tel<'_>, tom: String) -> Result<(), String> {
+    t.ouve_tom(tom).await
+}
+
+#[tauri::command]
 fn tons(t: Tel<'_>, id: String, teclas: String) -> Result<(), String> {
     t.tons(&id, &teclas)
 }
@@ -235,18 +241,80 @@ async fn remove_conta(t: Tel<'_>, id: String) -> Result<Estado, String> {
 
 #[tauri::command]
 fn salva_preferencias(app: AppHandle, t: Tel<'_>, p: Preferencias) -> Result<(), String> {
-    // O flavor e o que quem administra decide so mudam pelo arquivo.
+    // O que quem administra decide so muda pelo arquivo; o flavor e a agenda, pelos comandos deles.
     // Um arquivo que nao abre (de quem administra, com um erro) nao se grava por cima.
-    let p = t
-        .guarda()
-        .preferencias_lidas()
-        .map_err(|e| format!("o arquivo de preferências tem um erro; corrija ou apague: {e}"))?
-        .com_o_que_a_tela_muda(p);
-    t.guarda().grava_preferencias(&p)?;
+    let flavor = t.guarda().muda_preferencias(|arquivo| {
+        *arquivo = arquivo.com_o_que_a_tela_muda(p);
+        Ok(arquivo.flavor)
+    })?;
     if let Some(w) = app.get_webview_window("principal") {
-        let _ = w.set_title(titulo(p.flavor));
+        let _ = w.set_title(titulo(flavor));
     }
     Ok(())
+}
+
+/// Troca o flavor pela tela (Aparencia, 04/12), quando permitido: grava e
+/// troca o nome e o icone da janela e da bandeja na hora; as notificacoes, ao
+/// abrir de novo. Assincrono: a bandeja vai sob a trava das perdidas, que a
+/// thread principal nunca pega.
+#[tauri::command]
+async fn muda_flavor(app: AppHandle, t: Tel<'_>, flavor: Flavor) -> Result<(), String> {
+    let mudou = t.guarda().muda_preferencias(|p| {
+        if !p.troca_flavor_permitida() {
+            return Err("Neste computador, isso é definido pelo administrador.".into());
+        }
+        let mudou = p.flavor != flavor;
+        p.flavor = flavor;
+        Ok(mudou)
+    })?;
+    if !mudou {
+        return Ok(());
+    }
+    if let Some(w) = app.get_webview_window("principal") {
+        let _ = w.set_title(titulo(flavor));
+        if let Some(i) = icone_do_flavor(&app, flavor) {
+            let _ = w.set_icon(i);
+        }
+    }
+    if let Some(b) = app.tray_by_id(BANDEJA) {
+        match menu_da_bandeja(&app, flavor) {
+            Ok(m) => {
+                let _ = b.set_menu(Some(m));
+            }
+            Err(e) => warn!("menu da bandeja: {e}"),
+        }
+    }
+    t.flavor_mudou();
+    #[cfg(target_os = "linux")]
+    atalho::garante(flavor);
+    info!(?flavor, "flavor trocado pela tela");
+    Ok(())
+}
+
+/// O endereco da agenda (Ajustes -> Agenda); vazio tira a agenda. Grava, le a
+/// lista nova e devolve como ficou.
+#[tauri::command]
+async fn salva_agenda(t: Tel<'_>, url: Option<String>) -> Result<agenda::AgendaVista, String> {
+    so_sem_administrador(&t)?;
+    let url = url
+        .filter(|u| !u.trim().is_empty())
+        .map(|u| agenda::endereco_valido(&u))
+        .transpose()?;
+    t.guarda().muda_preferencias(|p| {
+        // A trava de novo, sob a vez: o arquivo pode ter mudado desde a conferida acima.
+        if p.oculta_config {
+            return Err("Neste computador, isso é definido pelo administrador.".into());
+        }
+        p.agenda.clone_from(&url);
+        Ok(())
+    })?;
+    Ok(t.agenda_mudou(url).await)
+}
+
+/// Le a agenda de novo agora (o "Atualizar" de Ajustes -> Agenda).
+#[tauri::command]
+async fn atualiza_agenda(t: Tel<'_>) -> Result<agenda::AgendaVista, String> {
+    Ok(t.atualiza_agenda().await)
 }
 
 /// Exclui do historico as ligacoes escolhidas (a tela ja confirmou) e, com
@@ -533,7 +601,11 @@ async fn atualiza(app: AppHandle, t: Tel<'_>, a: State<'_, Atualizacao>) -> Resu
 
 // ---- Bandeja ----
 
-fn bandeja(app: &tauri::App, flavor: Flavor) -> tauri::Result<()> {
+/// O menu da bandeja: "Abrir o <flavor>" e Sair.
+fn menu_da_bandeja<M: Manager<tauri::Wry>>(
+    app: &M,
+    flavor: Flavor,
+) -> tauri::Result<Menu<tauri::Wry>> {
     let abrir = MenuItem::with_id(
         app,
         "abrir",
@@ -542,7 +614,11 @@ fn bandeja(app: &tauri::App, flavor: Flavor) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let sair = MenuItem::with_id(app, "sair", idioma::tr("Sair"), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&abrir, &PredefinedMenuItem::separator(app)?, &sair])?;
+    Menu::with_items(app, &[&abrir, &PredefinedMenuItem::separator(app)?, &sair])
+}
+
+fn bandeja(app: &tauri::App, flavor: Flavor) -> tauri::Result<()> {
+    let menu = menu_da_bandeja(app, flavor)?;
     let icone = icone_do_flavor(app.handle(), flavor)
         .ok_or_else(|| tauri::Error::InvalidIcon(std::io::Error::other("sem icone")))?;
     TrayIconBuilder::with_id(BANDEJA)
@@ -685,6 +761,10 @@ fn main() -> std::process::ExitCode {
             alterna,
             conferencia,
             ouve_toque,
+            ouve_tom,
+            muda_flavor,
+            salva_agenda,
+            atualiza_agenda,
             abrir_com_o_sistema,
             mensagem,
             salva_conta,

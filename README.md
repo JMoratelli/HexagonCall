@@ -89,6 +89,8 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Várias contas no mesmo aparelho | na janela: cada conta é um `Ua` com porta própria |
 | Janela: cadastro de conta, discar, atender, mudo, espera, mensagens, últimas chamadas, bandeja, moldura própria | em uso no PBX |
 | Ligação chegando na notificação do sistema (Atender, Recusar), sons, aviso de microfone sem som | na janela |
+| Tons da ligação (chamando, ocupado, fim, chamada em espera), modernos ou clássicos (425 Hz, os do telefone brasileiro), tocados no alto-falante da voz | na janela; medidos gravando uma saída virtual |
+| Agenda de ramais lida de um endereço (JSON em grupos ou plano), só leitura: busca geral, filtro por grupo (a filial), o nome da agenda em quem liga e no discador | na janela, com um portal de ramais de verdade (8 grupos, 423 ramais) |
 | Tons do teclado na ligação (DTMF, RFC 4733) e transferência (REFER) | nos testes locais |
 | Duas ligações: a chamada em espera (a que chega no meio de uma toca discreta, e atender põe a atual em espera), "Falar antes" no Transferir (a consulta), Alternar e a transferência com consulta (REFER com Replaces, RFC 5589) | a consulta e a transferência com consulta ok no PBX (pela bancada); a chamada em espera depende de o PBX liberar duas ligações por ramal |
 | Conferência a três misturada no próprio app, sem sala no PBX: o microfone vai para as duas, cada uma ouve a outra, e o Mudo cala só o microfone; tirar um, ou sair e deixar os dois | na janela, com um PBX falso (os tons de cada lado chegam ao outro); no PBX, pela bancada |
@@ -157,7 +159,7 @@ chaveiro, para `senhas.toml`, que só o próprio usuário lê. "Sair", no menu d
 ### Instalar em vários computadores
 
 Para quem administra muitos computadores (um callcenter, por exemplo), o `preferencias.toml` tem a chave
-`ocultaConfig`, que só muda no arquivo. Com `ocultaConfig = 1`, a tela esconde Contas, Toques e sons e Janela, e em
+`ocultaConfig`, que só muda no arquivo. Com `ocultaConfig = 1`, a tela esconde Contas, Agenda, Toques e sons e Janela, e em
 Áudio mostra só o primeiro bloco (microfone, alto-falante, pausar música). O resto vem dos arquivos, e a tela não muda.
 Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-call`):
 
@@ -178,7 +180,8 @@ Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-c
   todos com `toqueEmTodos = 1`, ou num só com `altoFalanteToque = "<id>"` (o id muda de computador para computador:
   melhor escolher na tela). `atenderSozinho = "quando-pedir"` (ou `"sempre"`, com `atenderDepois = 3` segundos) liga
   o atender sozinho; o padrão é `"nunca"`. `idioma = "pt"` ou `"en"` fixa o idioma da tela; sem ele, vale o do
-  sistema.
+  sistema. `agenda = "http://..."` é o endereço da agenda (abaixo). `flavor = "mcalls"` liga o M Calls; sem
+  `ocultaConfig`, ele também se troca em Ajustes → Aparência, e `permitirFlavor = 0` tira essa troca da tela.
 
 Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao abrir, o app acrescenta no fim do
 `preferencias.toml` as chaves que faltam, no valor padrão (`ocultaConfig = 0`), para mostrar o que dá para mudar; só
@@ -186,6 +189,24 @@ Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao 
 estava, mas mudar o microfone ou o tema pela tela regrava o arquivo sem os comentários. Na trava, só `0` ou `false`
 destravam: um valor que não vale trava. E um `preferencias.toml` com erro (um texto sem aspas, por exemplo) deixa a
 tela travada, mostra o erro em Áudio e não é regravado até ser corrigido.
+
+### Agenda
+
+Em Ajustes → Agenda (ou `agenda = "..."` no `preferencias.toml`), o endereço de uma lista de ramais em JSON. O app lê
+ao abrir, a cada hora e no "Atualizar", e guarda a última lida (`agenda.json`, no cache do usuário) para quando a rede
+faltar. No app a agenda é só leitura: muda-se na origem. Ramais mostra os grupos, com a busca em todos (nome, setor ou
+número; cada palavra buscada começa uma palavra do nome) e o filtro por grupo, que abre no grupo do ramal da conta. O
+nome da agenda aparece em quem liga, no histórico e no discador (o nome dado em Ramais vale por cima). O endereço não
+vai no código. Dois formatos:
+
+```json
+[{"nome": "Loja Centro", "ramais": [{"nome": "Compras - Ana", "ramal": "1002"}]}]
+[{"nome": "Compras - Ana", "ramal": "1002", "grupo": "Loja Centro"}]
+```
+
+No primeiro, a lista do grupo também pode se chamar `contatos` ou `itens`; nos dois, o número pode vir em `numero` ou
+`telefone` (com ou sem aspas, e traços, pontos e parênteses saem), e no segundo o grupo em `filial` ou `local`. Os
+outros campos ficam de fora, e o item sem número que se disque também.
 
 No Windows a ligação chegando aparece como toast com o nome e o ícone do app (o do flavor): o app registra o próprio
 AppUserModelID no HKCU ao abrir, e o instalador põe o mesmo no atalho do Menu Iniciar. O toast some quando a ligação é

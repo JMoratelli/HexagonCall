@@ -9,7 +9,7 @@
 use crate::gravacao::Gravacoes;
 use crate::guarda::{
     AtenderSozinho, ChaveHistorico, Guarda, ItemConversa, ItemHistorico, OndeASenha, Preferencias,
-    agora,
+    Sons, agora,
 };
 use crate::musica::Musica;
 use crate::notificacao::Notificacoes;
@@ -19,6 +19,7 @@ use nucleo::conta::Conta;
 use nucleo::ligacao::Fim;
 use nucleo::presenca::Presenca;
 use serde::{Deserialize, Serialize};
+use som::tom::{Estilo, Tom};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -47,6 +48,20 @@ struct Faltando {
     alto_falante: Option<String>,
 }
 
+/// O tom que toca no alto-falante da voz e de qual ligacao. A geracao muda a
+/// cada pedido: o tom que termina de abrir depois de outro pedido (atenderam
+/// enquanto o chamando abria) e largado, e o que toca uma vez so se larga
+/// sozinho se ninguem pediu outro no meio.
+#[derive(Default)]
+struct Tons {
+    geracao: u64,
+    /// A ligacao do ultimo tom pedido, enquanto ele vale.
+    de: Option<String>,
+    /// O ultimo tom pedido repete (chamando, chamada em espera).
+    repete: bool,
+    tocador: Option<som::toque::Tocador>,
+}
+
 /// Segundos de silencio absoluto no microfone ate avisar "nao te ouco".
 const SILENCIO_PARA_AVISAR: u32 = 8;
 
@@ -63,6 +78,10 @@ pub struct Telefone {
     medidor: Mutex<Option<som::Medidor>>,
     /// O toque de quem liga, enquanto toca (largar devolve o volume).
     tocador: Mutex<Option<som::toque::Tocador>>,
+    /// O tom da ligacao (chamando, ocupado, fim, chamada em espera).
+    tons: Mutex<Tons>,
+    /// A agenda de ramais (so leitura), lida do endereco das preferencias.
+    agenda: crate::agenda::Agenda,
     /// O teste do microfone (Ajustes) esta rodando.
     testando: std::sync::atomic::AtomicBool,
     /// O que a ligacao pausou (musica, video), para retomar ao desligar.
@@ -253,6 +272,7 @@ pub struct Estado {
     pub presencas: HashMap<String, &'static str>,
     /// As perdidas que ninguem viu ainda (o numero em Chamadas, no menu).
     pub perdidas: u32,
+    pub agenda: crate::agenda::AgendaVista,
 }
 
 /// O que chega na tela.
@@ -384,6 +404,10 @@ pub enum Aviso {
     Erro {
         texto: String,
     },
+    /// A agenda foi lida de novo (ou falhou).
+    Agenda {
+        agenda: crate::agenda::AgendaVista,
+    },
 }
 
 /// O cadastro de uma conta, como vem da tela.
@@ -411,6 +435,7 @@ fn trava<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Telefone {
     pub fn novo(app: AppHandle, guarda: Guarda) -> Arc<Self> {
         let flavor = guarda.preferencias().flavor;
+        let agenda = crate::agenda::Agenda::abre(guarda.preferencias().agenda);
         let sem_presenca = guarda.sem_presenca();
         Arc::new(Self {
             app,
@@ -421,6 +446,8 @@ impl Telefone {
             notificacoes: Notificacoes::nova(flavor),
             medidor: Mutex::new(None),
             tocador: Mutex::new(None),
+            tons: Mutex::new(Tons::default()),
+            agenda,
             testando: std::sync::atomic::AtomicBool::new(false),
             musica: Musica::default(),
             gravacoes: Gravacoes::abre().map_err(|e| warn!("gravacoes: {e}")).ok(),
@@ -615,6 +642,7 @@ impl Telefone {
                 .guarda
                 .nomes()
                 .remove(&item.ramal)
+                .or_else(|| self.agenda.nome(&item.ramal))
                 .or_else(|| item.nome.clone());
             self.notificacoes
                 .perdida(&self.app, &item.ramal, nome.as_deref());
@@ -631,6 +659,45 @@ impl Telefone {
         crate::perdidas::mostra(&self.app, self.guarda.preferencias().flavor, 0);
         self.notificacoes.fecha_perdidas();
         self.avisa(Aviso::Perdidas { n: 0 });
+    }
+
+    /// O flavor mudou pela tela: o icone e a dica da bandeja (com o ponto das
+    /// perdidas, se houver) passam para o novo.
+    pub fn flavor_mudou(&self) {
+        let _vez = trava(&self.publica);
+        let n = *trava(&self.perdidas);
+        crate::perdidas::mostra(&self.app, self.guarda.preferencias().flavor, n);
+    }
+
+    /// Le a agenda agora e a cada `agenda::PERIODO` (sem endereco, nem vai a
+    /// rede).
+    async fn vigia_agenda(self: Arc<Self>) {
+        loop {
+            self.atualiza_agenda().await;
+            tokio::time::sleep(crate::agenda::PERIODO).await;
+        }
+    }
+
+    /// Le a agenda de novo e avisa a tela, deu certo ou nao.
+    pub async fn atualiza_agenda(self: &Arc<Self>) -> crate::agenda::AgendaVista {
+        let tel = Arc::clone(self);
+        if let Err(e) = tauri::async_runtime::spawn_blocking(move || tel.agenda.atualiza()).await {
+            warn!("agenda: {e}");
+        }
+        let agenda = self.agenda.vista();
+        self.avisa(Aviso::Agenda {
+            agenda: agenda.clone(),
+        });
+        agenda
+    }
+
+    /// O endereco da agenda mudou (Ajustes): a lista e a do endereco novo.
+    pub async fn agenda_mudou(self: &Arc<Self>, url: Option<String>) -> crate::agenda::AgendaVista {
+        if self.agenda.muda_url(url) {
+            self.atualiza_agenda().await
+        } else {
+            self.agenda.vista()
+        }
     }
 
     /// Mostra de novo as perdidas (a janela voltou da bandeja: no Windows o
@@ -737,6 +804,8 @@ impl Telefone {
         tauri::async_runtime::spawn(async move { tel.vigia_rede().await });
         let tel = Arc::clone(self);
         tauri::async_runtime::spawn(async move { tel.vigia_gravacoes().await });
+        let tel = Arc::clone(self);
+        tauri::async_runtime::spawn(async move { tel.vigia_agenda().await });
         let contas = match self.guarda.contas() {
             Ok(c) => c,
             Err(e) => {
@@ -853,6 +922,7 @@ impl Telefone {
                 .map(|(r, p)| (r.clone(), self.presenca_vista(r, *p)))
                 .collect(),
             perdidas: *trava(&self.perdidas),
+            agenda: self.agenda.vista(),
             tem_chaveiro: Guarda::tem_chaveiro(),
             pasta: self.guarda.pasta().display().to_string(),
             toques: som::toque::toques()
@@ -1130,14 +1200,22 @@ impl Telefone {
                     atender_em,
                 } => self.chegando(&conta, id, de, nome, atender_em).await,
                 Evento::Tocando { id, codigo } => {
+                    // 180 ou 183 fica no log: o 183 pode trazer o som do PBX antes de atender.
+                    info!(%id, codigo, "tocando do outro lado");
                     if codigo == 180 {
                         self.tocou_sem_aparelho(&id);
+                    }
+                    if trava(&self.chamadas).get(&id).is_some_and(|c| !c.atendida) {
+                        self.toca_tom(&id, Tom::Chamando);
                     }
                     self.avisa(Aviso::Tocando { id });
                 }
                 Evento::Atendida { id, codec } => {
                     self.notificacoes.fecha(&id);
                     self.para_o_toque();
+                    // Qualquer tom: o chamando ou a espera desta, e o fim ou o
+                    // ocupado da anterior, que tocaria por cima da conversa.
+                    self.para_o_tom(None);
                     if self.guarda.preferencias().pausar_musica {
                         self.musica.pausa();
                     }
@@ -1189,6 +1267,7 @@ impl Telefone {
                     let Some(c) = trava(&self.chamadas).remove(&id) else {
                         continue;
                     };
+                    self.para_o_tom(Some(&id));
                     self.desfaz_conferencia(&id);
                     let (sobra_atendida, sobra_tocando) = {
                         let chamadas = trava(&self.chamadas);
@@ -1201,9 +1280,15 @@ impl Telefone {
                     if c.atendida && !sobra_atendida {
                         self.musica.retoma();
                     }
-                    // A chamada em espera tocava discreta: sem a outra, toca o toque de verdade.
+                    // A chamada em espera tocava discreta: sem a outra, toca o toque de verdade
+                    // (no lugar do tom do fim).
                     if c.atendida && sobra_tocando {
+                        self.para_o_tom(None);
                         self.toca_o_toque(&self.guarda.preferencias()).await;
+                    } else if let Some(tom) = tom_do_fim(&c, fim, !trava(&self.chamadas).is_empty())
+                        && !self.tom_de_outra(&id)
+                    {
+                        self.toca_tom(&id, tom);
                     }
                     let item = ItemHistorico {
                         quando: c.inicio,
@@ -1464,12 +1549,13 @@ impl Telefone {
     /// Liga ou desliga o nao perturbe. Com `permitirNaoPerturbe = 0` no
     /// arquivo, nao liga.
     pub fn nao_perturbe(&self, sim: bool) -> Result<(), String> {
-        let mut p = self.guarda.preferencias_lidas()?;
-        if sim && !p.permitir_nao_perturbe {
-            return Err("Neste computador, o não perturbe não está disponível.".into());
-        }
-        p.nao_perturbe = sim;
-        self.guarda.grava_preferencias(&p)?;
+        self.guarda.muda_preferencias(|p| {
+            if sim && !p.permitir_nao_perturbe {
+                return Err("Neste computador, o não perturbe não está disponível.".into());
+            }
+            p.nao_perturbe = sim;
+            Ok(())
+        })?;
         info!(sim, "nao perturbe");
         Ok(())
     }
@@ -1536,10 +1622,15 @@ impl Telefone {
         if preferencias.trazer_para_frente {
             crate::mostra(&self.app);
         }
-        let quem = nome.clone().unwrap_or_else(|| ramal.clone());
+        let quem = nome
+            .clone()
+            .or_else(|| self.agenda.nome(&ramal))
+            .unwrap_or_else(|| ramal.clone());
         self.notificacoes.chegando(&self.app, &id, &quem, &ramal);
-        // Em espera, o toque cheio atrapalharia a ligacao: a tela da um bipe.
-        if !espera {
+        // Em espera, o toque cheio atrapalharia a ligacao: bipes baixos no fone.
+        if espera {
+            self.toca_tom(&id, Tom::Espera);
+        } else {
             self.toca_o_toque(&preferencias).await;
         }
         self.avisa(Aviso::Recebendo {
@@ -1614,6 +1705,105 @@ impl Telefone {
         tauri::async_runtime::spawn_blocking(move || {
             let tocador = som::toque::Tocador::toca(&toque, &onde, intensidade, maximo)?;
             std::thread::sleep(std::time::Duration::from_secs(3));
+            drop(tocador);
+            Ok::<(), som::ErroSom>(())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
+
+    /// Toca um tom da ligacao `id` no alto-falante da voz, no estilo dos sons
+    /// (Toques e sons), no lugar do que estiver tocando. Abrir a saida
+    /// bloqueia um pouco: numa thread.
+    fn toca_tom(self: &Arc<Self>, id: &str, tom: Tom) {
+        let (geracao, velho) = {
+            let mut t = trava(&self.tons);
+            t.geracao = t.geracao.wrapping_add(1);
+            t.de = Some(id.to_string());
+            t.repete = tom.repete();
+            (t.geracao, t.tocador.take())
+        };
+        let p = self.guarda.preferencias();
+        let estilo = estilo_dos_sons(p.sons);
+        let saida = p.alto_falante;
+        let tel = Arc::clone(self);
+        std::thread::spawn(move || {
+            drop(velho);
+            let tocador = match som::toque::Tocador::tom(tom, estilo, saida.as_deref()) {
+                Ok(t) => t,
+                Err(e) => {
+                    warn!("o tom nao tocou: {e}");
+                    return;
+                }
+            };
+            let sobrou = {
+                let mut t = trava(&tel.tons);
+                if t.geracao == geracao {
+                    t.tocador = Some(tocador);
+                    None
+                } else {
+                    Some(tocador)
+                }
+            };
+            drop(sobrou);
+            if let Some(dura) = tom.duracao(estilo) {
+                std::thread::sleep(dura);
+                let acabou = {
+                    let mut t = trava(&tel.tons);
+                    if t.geracao == geracao {
+                        t.de = None;
+                        t.tocador.take()
+                    } else {
+                        None
+                    }
+                };
+                drop(acabou);
+            }
+        });
+    }
+
+    /// Toca o tom que repete de outra ligacao (o chamando da consulta, a
+    /// chamada em espera): o fim desta nao toma o lugar dele.
+    fn tom_de_outra(&self, id: &str) -> bool {
+        let t = trava(&self.tons);
+        t.repete && t.de.as_deref().is_some_and(|de| de != id)
+    }
+
+    /// Para o tom, se for da ligacao `id` (None: qualquer um), mesmo o que
+    /// ainda esta abrindo.
+    fn para_o_tom(&self, id: Option<&str>) {
+        let largado = {
+            let mut t = trava(&self.tons);
+            let dela =
+                t.de.as_deref()
+                    .is_some_and(|de| id.is_none_or(|id| id == de));
+            if !dela {
+                return;
+            }
+            t.geracao = t.geracao.wrapping_add(1);
+            t.de = None;
+            t.tocador.take()
+        };
+        if let Some(tocador) = largado {
+            std::thread::spawn(move || drop(tocador));
+        }
+    }
+
+    /// Toca o tom uma vez, para escolher o estilo nas configuracoes: o que
+    /// repete, so o som de um periodo.
+    pub async fn ouve_tom(&self, tom: String) -> Result<(), String> {
+        if !trava(&self.chamadas).is_empty() {
+            return Err("durante a ligação, não".into());
+        }
+        let tom = Tom::pelo_nome(&tom).ok_or_else(|| format!("não conheço o tom {tom}"))?;
+        let p = self.guarda.preferencias();
+        let estilo = estilo_dos_sons(p.sons);
+        let saida = p.alto_falante;
+        tauri::async_runtime::spawn_blocking(move || {
+            let tocador = som::toque::Tocador::tom(tom, estilo, saida.as_deref())?;
+            let dura = som::tom::fim_do_som(&som::tom::toque(tom, estilo)) + 0.2;
+            std::thread::sleep(Duration::from_secs_f32(dura));
             drop(tocador);
             Ok::<(), som::ErroSom>(())
         })
@@ -1741,9 +1931,10 @@ impl Telefone {
                 alto_falante,
             });
         }
-        let mut p = self.guarda.preferencias_lidas()?;
-        p.microfone = microfone;
-        self.guarda.grava_preferencias(&p)
+        self.guarda.muda_preferencias(|p| {
+            p.microfone = microfone;
+            Ok(())
+        })
     }
 
     /// Liga. Com uma ligacao atendida, ela vai para a espera antes (a
@@ -2124,6 +2315,28 @@ fn quando_atender_sozinho(p: &Preferencias, pedido: Option<u32>) -> Option<u32> 
     }
 }
 
+fn estilo_dos_sons(sons: Sons) -> Estilo {
+    match sons {
+        Sons::Modernos => Estilo::Moderno,
+        Sons::Classicos => Estilo::Classico,
+    }
+}
+
+/// O tom de quando a ligacao acaba: nenhum na que chegou e ninguem atendeu
+/// aqui (perdida, recusada, atendida em outro ramal), nem na que estava na
+/// espera enquanto outra segue; ocupado na que fizemos e nao completou; o do
+/// fim nas outras (desligaram, desistimos de chamar, transferida).
+fn tom_do_fim(c: &Chamada, fim: Fim, sobra_outra: bool) -> Option<Tom> {
+    if (c.entrada && !c.atendida) || (c.espera && sobra_outra) {
+        return None;
+    }
+    Some(if c.atendida || fim == Fim::Cancelada {
+        Tom::Fim
+    } else {
+        Tom::Ocupado
+    })
+}
+
 fn onde_tocar(p: &Preferencias) -> som::toque::Onde {
     if p.toque_em_todos {
         som::toque::Onde::Todas
@@ -2192,5 +2405,66 @@ mod testes {
         // Hora voltando para tras nao e suspensao.
         let para_tras = (p - Duration::from_secs(600), m + Duration::from_secs(5));
         assert!(!voltou_da_suspensao((p, m), para_tras));
+    }
+
+    fn chamada(entrada: bool, atendida: bool, espera: bool) -> Chamada {
+        Chamada {
+            conta: "1001@pbx.exemplo.com.br".into(),
+            entrada,
+            ramal: "1002".into(),
+            nome: None,
+            atendida,
+            inicio: 0,
+            atendida_em: atendida.then_some(0),
+            mudo: false,
+            espera,
+            espera_deles: false,
+            faltando: Faltando::default(),
+            gravacao: None,
+            referencia: None,
+            motivo: None,
+        }
+    }
+
+    #[test]
+    fn o_tom_do_fim_de_cada_ligacao() {
+        // Atendida, de entrada ou de saida: o do fim, desligue quem desligar.
+        for entrada in [true, false] {
+            for fim in [Fim::Desligou, Fim::OutroDesligou, Fim::Transferida] {
+                let c = chamada(entrada, true, false);
+                assert_eq!(tom_do_fim(&c, fim, false), Some(Tom::Fim));
+            }
+        }
+        // A que fizemos e nao completou: ocupado; desistir de chamar, o do fim.
+        for fim in [
+            Fim::Ocupado,
+            Fim::Recusada,
+            Fim::Offline,
+            Fim::NaoExiste,
+            Fim::SemResposta,
+            Fim::Falha(503),
+        ] {
+            assert_eq!(
+                tom_do_fim(&chamada(false, false, false), fim, false),
+                Some(Tom::Ocupado)
+            );
+        }
+        assert_eq!(
+            tom_do_fim(&chamada(false, false, false), Fim::Cancelada, false),
+            Some(Tom::Fim)
+        );
+        // A que chegou e nao foi atendida aqui: calada (o toque ja parou).
+        for fim in [Fim::Perdida, Fim::AtendidaEmOutro, Fim::Recusada] {
+            assert_eq!(tom_do_fim(&chamada(true, false, false), fim, false), None);
+        }
+        // A da espera, com outra no ar: calada; sozinha, o do fim.
+        assert_eq!(
+            tom_do_fim(&chamada(false, true, true), Fim::OutroDesligou, true),
+            None
+        );
+        assert_eq!(
+            tom_do_fim(&chamada(false, true, true), Fim::OutroDesligou, false),
+            Some(Tom::Fim)
+        );
     }
 }

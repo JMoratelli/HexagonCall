@@ -723,6 +723,11 @@ mod sistema {
     }
 }
 
+/// GET de um texto pela mesma rede da atualizacao (a agenda usa).
+pub fn texto_da_rede(url: &str) -> Result<String, String> {
+    rede::texto(url, false)
+}
+
 /// A rede pela pilha do proprio Windows (Windows.Web.Http): usa o proxy e os
 /// certificados do sistema e nao traz TLS de fora para dentro do binario.
 #[cfg(windows)]

@@ -345,6 +345,69 @@ dele: a próxima versão só sai com tudo pronto.
     cabeçalho é imagem): o resumo em inglês ganhou o título "Hexagon Call in English", que o `check-names-agree.sh`
     deles lê. Falta a aprovação de quem cuida do catálogo; depois, as releases novas entram sozinhas.
 
+## Decisões (04/12/2026)
+
+- **O log da 1.4.0 no uso dele** (de 01 a 04/12, no journal do usuário: a AppImage aberta pelo atalho manda o log
+  para lá): nenhum aviso nem erro do app. O toque de entrada tocou em toda ligação que chegou sem outra no ar. Visto:
+  - **Chamada em espera acontece no PBX**: em 01/12, com uma ligação atendida, chegou outra de um grupo de ramais
+    (acabou "atendida em outro ramal"). O 486 de 28/11 foi numa ligação direta; a do grupo chegou, e o app a
+    mostrou como chamada em espera.
+  - O "Não te ouço" disparou em ligações de 01 a 03/12 (o microfone do headset mandando silêncio absoluto): o
+    `microfone aberto` de outra entrada no meio da ligação é a escuta das outras entradas por 1,5 s, não troca de microfone.
+  - O toque às vezes sai em 2 saídas e não em 3 (tocar em todos): uma delas some (a do monitor dormindo, pelo jeito).
+  - O log não dizia se a ligação de saída recebeu 180 ou 183: agora diz (`tocando do outro lado`, com o código).
+- **Tons da ligação pelo telefone** (pedido dele, 04/12: "sem tom de desligar; às vezes o tom de ligação, quando tá
+  ocupado, quando desliga, não aparece; fazer a versão moderna e a clássica"): chamando, ocupado, fim e chamada em
+  espera saem do `som::tom`, no alto-falante da voz, como o toque de entrada, e não mais do WebAudio da tela (que ia
+  para a saída padrão do sistema e, na AppImage, dependia do GStreamer dela; nunca foi conferido ali). O telefone
+  decide: chamando no 180/183 até atenderem; ocupado na ligação de saída que não completou (486, 603, 480, 404, 408,
+  falha); o do fim quando acaba uma atendida e quando se desiste de chamar; nada na que chegou e não foi atendida
+  aqui, nem na que estava na espera com outra no ar; e os bipes da chamada em espera. Cada um nos dois estilos:
+  clássicos em 425 Hz (chamando 1 s e 4 s, ocupado 250 ms e 250 ms por 3 s, fim em três bipes); modernos em notas
+  suaves (o chamando e o fim de antes, e o ocupado em cinco batidas numa terça menor). Mais altos que os da tela
+  (pico de 0,12 a 0,16, uns −17 dBFS; os da tela iam a 0,03–0,06). As teclas e a mensagem ficam na tela. Em Ajustes →
+  Toques e sons, "Sons da ligação" com o estilo e "Ouvir" chamando, ocupado e fim. Conferido: testes do `som::tom` e
+  da regra do fim, e o `Tocador::tom` gravado numa saída virtual (ocupado clássico com 6 × 250 ms a 425 Hz, fim
+  moderno, chamando clássico com 1 s; nada depois do fim do que toca uma vez). Falta ouvir numa ligação de verdade.
+- **O minimizar sem hover** (visto por ele): o `.iconbtn.ghost` apagava o fundo do hover. Agora acende como os outros
+  (o fechar continua vermelho), medido no Chrome sem janela nos dois temas.
+- **Agenda** (pedido dele, 04/12: "a agenda exibir os grupos ali, com uma pesquisa geral, filtro por filial"; "o app
+  que puxar a agenda fica somente leitura"; "não ir com a URL gravada, é público"): `janela/src/agenda.rs`. A fonte da
+  empresa é a API do portal de ramais (o endereço só no `preferencias.toml` de quem instala, nunca no repositório),
+  em grupos (as filiais) com nome e ramal. Não há padrão aberto que o portal sirva (os softphones usam CardDAV, LDAP
+  ou o XML de agenda dos aparelhos IP); o app lê JSON, em grupos ou plano, com alguns nomes de campo alternativos
+  (README, "Agenda"). Lê ao abrir, a cada hora e no "Atualizar", pela mesma rede do atualizador, e guarda a última
+  lista no cache (`agenda.json`, com o endereço dela: a de outro endereço não vale). Falhou: fica a de antes, com o
+  erro na tela. Em Ramais: favoritos, os 6 recentes e os grupos; o filtro abre no grupo que tem o ramal da conta; a
+  busca (como a do portal: cada palavra começa uma palavra do nome) procura em todos os grupos. O nome da agenda vale
+  em quem liga (na notificação também), no histórico e no discador; o dado em Ramais vale por cima. Ajustes → Agenda
+  tem o endereço (tirar pede confirmação) e a situação; com `ocultaConfig` a seção some e o Rust recusa. Conferido:
+  testes do leitor e do cache, o binário num KWin virtual buscando o portal de verdade (423 ramais em 8 grupos, cache
+  gravado), e a tela no Chrome com esses 423 (13 ms para desenhar todos, 5 ms por tecla na busca). O Xwayland do KWin
+  6.8.3 virtual não aceitou cliente X11 nesta máquina (o `xdotool` e o app com `GDK_BACKEND=x11` ficam parados); em
+  Wayland nativo abre, mas sem clique de fora.
+- **Flavor pela tela** (pedido dele, 04/12, "quando for permitido"): em Aparência, o Visual vira um seletor (Hexagon
+  Call ou M Calls) sem `ocultaConfig` e sem `permitirFlavor = 0` (chave nova, só pelo arquivo); fora disso, só mostra.
+  O comando `muda_flavor` confere a permissão no Rust, grava e troca o título, o ícone da janela, o menu, o ícone e a
+  dica da bandeja (com o ponto das perdidas) e, no Linux, o atalho do menu. As notificações (e o AUMID do Windows)
+  pegam o novo ao abrir de novo: a tela avisa.
+- **Revisão adversarial de 04/12** (agenda, flavor, tons), corrigido:
+  - **Leitor da agenda**: o item com `ramal` e `telefone` juntos (ou um valor estranho) derrubava a lista inteira; agora
+    é lido campo a campo e só aquele item sai. "1001/1002" virava 10011002 (fica o primeiro). O número aceita só
+    algarismos e um `+` na frente: um `*72` (o desvio do PBX) com cara de ramal numa lista alterada no caminho (ela vem
+    por http) não entra.
+  - **Chaves `permitir...`**: `permitirFlavor = "0"` ou `2` caía no padrão e liberava; agora só `1`/`true` permitem
+    (`permitirNaoPerturbe` também).
+  - **Gravação das preferências**: ler, mudar e gravar o `preferencias.toml` vai um de cada vez
+    (`Guarda::muda_preferencias`): a tela, o flavor, a agenda, o não perturbe e o microfone desfaziam um ao outro.
+  - **Rede**: prazo de 90 s e limite de 8 MB na leitura da agenda (no Windows a pilha do sistema não tem prazo).
+    `agenda = ""` no arquivo é sem agenda, e um endereço errado no arquivo mostra o erro.
+  - **Tons**: atender para qualquer tom (o ocupado da anterior tocava por cima); o fim de uma ligação não toma o lugar
+    do chamando ou da espera de outra.
+  - Enter com a busca vazia em Ramais não liga mais para o primeiro da agenda.
+  - Ficou como estava: o nome (do From ou da agenda) vai sem escapar no corpo do aviso de perdida do Linux (o Plasma
+    lê marcação); e uma agenda enorme sem o meu ramal desenha tudo em "Todos" (com 423, 13 ms).
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**
@@ -474,7 +537,8 @@ aberto:
   download comprimido no caminho não vira "parou no meio"; o provisório `.novo` é criado exclusivo (sem seguir link); o
   atalho escapa `%` e reconhece o de outro gerenciador pelo caminho exato; e, nos dois sistemas, uma ligação que chega
   durante o download faz a troca desistir em vez de ser cortada.
-- [ ] O som da tela (teclas, chamando) tocando de dentro da AppImage, e uma ligação de verdade por ela.
+- [ ] As teclas e a mensagem (WebAudio da tela) tocando de dentro da AppImage. Os tons da ligação saíram da tela em
+  04/12 (`som::tom`).
 - [x] A AppImage do CI: o job `linux` do Pacote (run à mão em 26/11) gerou a AppImage, o `.zsync` com o nome final e o
   `SHA256SUMS.txt`, que conferem, com a informação de atualização embutida.
 - [x] Uma release de verdade no GitHub: a **1.0.0** (tag `v1.0.0`, 27/11), publicada pelo Pacote com o instalador, o

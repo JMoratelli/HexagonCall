@@ -132,6 +132,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .iconbtn:hover { background: var(--muted); color: var(--foreground); }
 .iconbtn.sm { width: 30px; height: 30px; border-radius: 9px; }
 .iconbtn.ghost { border-color: transparent; background: none; }
+.iconbtn.ghost:hover { background: var(--muted); color: var(--foreground); }
 .iconbtn.go:hover { color: var(--go); }
 .iconbtn[aria-pressed="true"] { background: var(--side-active); color: var(--side-active-fg); border-color: transparent; }
 .search { display: flex; align-items: center; gap: 8px; height: 34px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in srgb, var(--background) 45%, var(--card)); color: var(--muted-fg); }
@@ -354,6 +355,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chip .caret { width: 14px; height: 14px; color: var(--muted-fg); transition: transform .15s; }
 .chip[aria-expanded="true"] .caret { transform: rotate(180deg); }
+.chip.ouvir .ic { width: 14px; height: 14px; color: var(--primary-text); }
 .sw { position: relative; width: 38px; height: 22px; flex-shrink: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 20%, transparent); cursor: pointer; transition: background .15s; }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
 .sw[aria-checked="true"] { background: var(--primary); }
@@ -649,6 +651,12 @@ body { border: 1px solid var(--border); }
 .pres::after { content: "·"; margin-left: 6px; color: var(--muted-fg); font-weight: 400; }
 .drow.editando { background: var(--muted); }
 .drow.editando small { margin-top: 4px; }
+/* Ajustes -> Agenda (04/12): o endereco ocupa a linha, com o Salvar ao lado. */
+.agenda-url { flex-wrap: nowrap; }
+.agenda-url input { flex: 1; height: 36px; min-width: 0; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font: inherit; font-size: 13.5px; color: var(--foreground); outline: 0; }
+.agenda-url input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent); }
+.item .lb .erro-linha { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--crit); }
+.tools .chip.filtro { flex: 0 1 auto; max-width: 240px; }
 .nome-ed { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--primary); border-radius: 9px; background: var(--card); font: 600 13.5px var(--f-body); color: var(--foreground); outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent); }
 /* Sobre: o caminho embaixo, em linha inteira. */
 .grupo > .item.col { flex-direction: column; align-items: stretch; gap: 8px; }

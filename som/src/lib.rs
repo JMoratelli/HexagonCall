@@ -19,6 +19,7 @@ pub mod diagnostico;
 pub mod eco;
 pub mod gravacao;
 mod pactl;
+pub mod tom;
 pub mod toque;
 
 use conversao::{DoTelefone, ParaTelefone};

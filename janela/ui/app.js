@@ -72,6 +72,10 @@ const state = {
   form: null, remover: null, devices: null, devErro: null, autostart: null,
   grav: null, retencao: null, ouvindo: null,
   sel: null, linhas: [], fim: null, apelidos: {}, favoritos: [], presencas: {}, editaNome: null,
+  // A agenda (04/12, so leitura): a lista do endereco das preferencias, o filtro de Ramais (null: o grupo do meu
+  // ramal, '*': todos) e os indices montados dela.
+  agenda: { configurada: false, grupos: [], atualizada: null, erro: null }, filtroAgenda: null, agendaNomes: new Map(), agendaLista: [],
+  confirmaAgenda: false, editaOnde: null,
   // A atualizacao: versao instalada, se este sistema atualiza sozinho, a release achada e a fase
   // (disponivel, baixando, instalando, erro). "Depois" esconde aquela versao por um dia.
   versao: '', atualizaSozinho: false, atu: null, atuDepois: null, procurando: false,
@@ -99,9 +103,10 @@ const brandName = () => state.prefs.flavor === 'mcalls' ? 'M Calls' : 'Hexagon C
 function hue (r) { let h = 0; for (const c of String(r)) h = (h * 31 + c.charCodeAt(0)) % 360; return h }
 const ini = n => { const w = n.split(/\s+/).filter(x => /\p{L}/u.test(x) && !/^(da|de|do|dos|das)$/i.test(x)); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : (w[0] || n).slice(0, 2)).toUpperCase() }
 
-/** O nome de um ramal: o que veio na ligacao ou na mensagem (o PBX manda no From). */
+/** O nome de um ramal: o dado aqui, o da agenda, ou o que veio na ligacao ou na mensagem (o PBX manda no From). */
 function nomeDe (r) {
   if (state.apelidos[r]) return state.apelidos[r]
+  if (state.agendaNomes.has(r)) return state.agendaNomes.get(r)
   if (state.nomes[r]) return state.nomes[r]
   for (let i = state.hist.length - 1; i >= 0; i--) if (state.hist[i].ramal === r && state.hist[i].nome) return state.hist[i].nome
   for (let i = state.convs.length - 1; i >= 0; i--) if (state.convs[i].ramal === r && state.convs[i].nome) return state.convs[i].nome
@@ -123,6 +128,52 @@ function conhecidos () {
   const todos = [...state.hist.map(h => [h.quando, h.ramal]), ...state.convs.map(c => [c.quando, c.ramal])].sort((a, b) => b[0] - a[0])
   for (const [, r] of todos) if (!vistos.has(r) && !meusRamais().has(r)) vistos.set(r, pessoa(r))
   return [...vistos.values()]
+}
+
+// ---- Agenda ----
+// A busca, como a do portal de ramais: cada palavra buscada comeca alguma palavra do texto, sem acento nem caixa
+// ("compras bru" acha "COMPRAS - BRUNO"); o pedaco no meio da palavra tambem vale, como antes.
+const palavras = t => norm(t).split(/[^\p{L}\p{N}*#+]+/u).filter(Boolean)
+function casaBusca (texto, q) {
+  const qs = palavras(q)
+  if (!qs.length) return true
+  const ws = palavras(texto)
+  return qs.every(p => ws.some(w => w.startsWith(p))) || norm(texto).includes(norm(q).trim())
+}
+const PEQUENAS = new Set(['da', 'de', 'do', 'das', 'dos', 'e'])
+/** O nome do grupo como o portal mostra: "LOJA DO CENTRO DA CIDADE" vira "Loja do Centro da Cidade". */
+const nomeGrupo = n => n.toLocaleLowerCase('pt-BR').split(' ').map((w, i) => i > 0 && PEQUENAS.has(w) ? w : w.charAt(0).toLocaleUpperCase('pt-BR') + w.slice(1)).join(' ')
+function indexaAgenda () {
+  state.agendaNomes = new Map(); state.agendaLista = []
+  for (const g of state.agenda.grupos) {
+    for (const c of g.itens) {
+      if (!state.agendaNomes.has(c.numero)) state.agendaNomes.set(c.numero, c.nome)
+      state.agendaLista.push({ r: c.numero, n: c.nome, g: g.nome })
+    }
+  }
+}
+/** Uma linha da agenda como pessoa (o nome dado aqui vale por cima). */
+const daAgenda = c => ({ r: c.r, n: state.apelidos[c.r] || c.n, conhecido: true, h: hue(c.r), g: c.g })
+/** O grupo que Ramais mostra: o escolhido, ou o que tem um ramal meu, ou todos. */
+function filtroAgenda () {
+  const grupos = state.agenda.grupos
+  if (state.filtroAgenda === '*' || grupos.some(g => g.nome === state.filtroAgenda)) return state.filtroAgenda
+  const meus = meusRamais()
+  const meu = grupos.find(g => g.itens.some(c => meus.has(c.numero)))
+  return meu ? meu.nome : '*'
+}
+function agendaRodape () {
+  const a = state.agenda
+  if (!a.configurada) return 'Aparece quem já ligou ou mandou mensagem.' + (oculta() ? '' : ' Para ver todos os ramais, ponha o endereço da agenda em Ajustes → Agenda.')
+  const n = state.agendaLista.length
+  if (!n) return a.erro ? 'A agenda não carregou: ' + esc(a.erro) + '.' : 'Lendo a agenda…'
+  return 'Agenda: ' + plural(n, 'ramal', 'ramais') + ' em ' + plural(a.grupos.length, 'grupo', 'grupos') + (a.atualizada ? ' · lida ' + quandoFoi(a.atualizada) : '') + '.' +
+    (a.erro ? ' Não atualizou agora: ' + esc(a.erro) + '.' : '')
+}
+/** "às 14:32" hoje, ou "em 03/12 às 14:32". */
+function quandoFoi (s) {
+  const d = new Date(s * 1000), h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? 'às ' + h : 'em ' + d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + h
 }
 
 const REGISTRO = {
@@ -350,8 +401,16 @@ function ligarHTML () {
 }
 function matches () {
   const v = state.dial.trim(); if (!v) return []
+  // Quem ja ligou primeiro, depois a agenda (sem repetir o numero).
   const lista = conhecidos()
-  return ehNumero(v) ? lista.filter(d => d.r.startsWith(v)) : lista.filter(d => d.conhecido && norm(d.n).includes(norm(v)))
+  const achados = ehNumero(v) ? lista.filter(d => d.r.startsWith(v)) : lista.filter(d => d.conhecido && casaBusca(d.n, v))
+  const vistos = new Set(achados.map(d => d.r))
+  for (const c of state.agendaLista) {
+    if (vistos.has(c.r) || !(ehNumero(v) ? c.r.startsWith(v) : casaBusca(c.n + ' ' + c.g, v))) continue
+    vistos.add(c.r); achados.push(daAgenda(c))
+    if (achados.length >= 3) break
+  }
+  return achados
 }
 function matchHTML () {
   const v = state.dial.trim()
@@ -606,10 +665,17 @@ async function send () {
 }
 
 // ---- Ramais ----
+// Com a agenda (04/12): o filtro por grupo (a filial) ao lado da busca; a busca procura em todos os grupos.
+function filtroHTML () {
+  if (state.agenda.grupos.length < 2) return ''
+  const f = filtroAgenda()
+  return '<button type="button" class="chip filtro" data-act="filtro-agenda" data-pop aria-haspopup="dialog" aria-expanded="false" title="Mostrar na agenda">' +
+    '<span>' + esc(f === '*' ? 'Todos' : nomeGrupo(f)) + '</span>' + ic('caret', 'ic caret') + '</button>'
+}
 function renderRamais () {
-  $('#content').innerHTML = '<div class="tools"><label class="search">' + ic('search') + '<input id="rq" type="search" placeholder="Buscar nome ou ramal" autocomplete="off" aria-label="Buscar nome ou ramal" value="' + esc(state.rq) + '"></label></div>' +
+  $('#content').innerHTML = '<div class="tools"><label class="search">' + ic('search') + '<input id="rq" type="search" placeholder="Buscar nome, setor ou ramal" autocomplete="off" aria-label="Buscar nome, setor ou ramal" value="' + esc(state.rq) + '"></label>' + filtroHTML() + '</div>' +
     '<div class="dlist" id="dlist"></div>' +
-    '<p class="rodape muted">A lista completa, com o nome cadastrado no PBX, vem numa próxima versão. Por enquanto aparece quem já ligou ou mandou mensagem.</p>'
+    '<p class="rodape muted" id="ramais-rodape">' + agendaRodape() + '</p>'
   renderDlist()
   if (finePointer()) { const i = $('#rq'); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; i.setSelectionRange(n, n) } }
 }
@@ -622,15 +688,19 @@ function comPresenca (d, size) {
 function renderDlist () {
   const el = $('#dlist'); if (!el) return
   const q = norm(state.rq.trim())
-  const casa = d => !q || norm(d.n).includes(q) || d.r.includes(q)
-  // Os favoritos (a estrela, 28/11) no topo, na ordem do favoritos.txt; os outros embaixo, os mais recentes primeiro.
+  const casa = d => !q || casaBusca(d.n + ' ' + d.r, state.rq)
+  // Os favoritos (a estrela, 28/11) no topo, na ordem do favoritos.txt; os recentes embaixo, os mais recentes
+  // primeiro (com a agenda, so os ultimos 6 sem busca); depois a agenda, por grupo.
   const favs = new Set(state.favoritos)
-  const fixados = state.favoritos.map(pessoa).filter(casa)
-  const lista = conhecidos().filter(d => !favs.has(d.r) && casa(d))
+  const fixados = state.favoritos.map(r => ({ ...pessoa(r), o: 'fav' })).filter(casa)
+  const comAgenda = state.agendaLista.length > 0
+  let lista = conhecidos().filter(d => !favs.has(d.r) && casa(d)).map(d => ({ ...d, o: 'rec' }))
+  if (comAgenda && !q) lista = lista.slice(0, 6)
   const linha = d => {
     const fav = favs.has(d.r)
     const p = PRESENCA[state.presencas[d.r]]
-    if (state.editaNome === d.r) {
+    // O mesmo numero pode estar nos favoritos e no grupo dele: o lapis abre so a linha clicada.
+    if (state.editaNome === d.r && (state.editaOnde == null || state.editaOnde === d.o)) {
       return '<div class="drow editando">' + comPresenca(d) + '<div class="tx"><input class="nome-ed" id="nome-ed" maxlength="60" value="' + esc(state.apelidos[d.r] || (d.conhecido ? d.n : '')) + '" placeholder="Nome para o ' + esc(d.r) + '" aria-label="Nome do ramal ' + esc(d.r) + '">' +
         '<small>Ramal ' + esc(d.r) + ' · o nome fica só neste computador</small></div><span></span><div class="acts">' +
         '<button type="button" class="btn sm" data-act="nome-nao">Cancelar</button><button type="button" class="btn sm prim" data-act="nome-sim" data-v="' + esc(d.r) + '">Salvar</button></div></div>'
@@ -638,14 +708,26 @@ function renderDlist () {
     return '<div class="drow">' + comPresenca(d) + '<div class="tx"><b>' + esc(d.n) + '</b><small>' + (p ? '<span class="pres" style="--c:' + p[1] + '">' + p[0] + '</span>' : '') + (d.conhecido ? esc(d.r) : 'sem nome ainda') + '</small></div>' +
       '<span class="rnum">' + esc(d.r) + '</span><div class="acts">' +
       '<button type="button" class="iconbtn sm estrela" data-act="favorito" data-v="' + esc(d.r) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Tirar ' + esc(d.n) + ' dos favoritos' : 'Fixar ' + esc(d.n) + ' no topo') + '" title="' + (fav ? 'Tirar dos favoritos' : 'Fixar no topo') + '">' + ic('star') + '</button>' +
-      '<button type="button" class="iconbtn sm" data-act="nome-edita" data-v="' + esc(d.r) + '" aria-label="Editar o nome de ' + esc(d.n) + '" title="Editar o nome">' + ic('edit') + '</button>' +
+      '<button type="button" class="iconbtn sm" data-act="nome-edita" data-v="' + esc(d.r) + '" data-o="' + esc(d.o || '') + '" aria-label="Editar o nome de ' + esc(d.n) + '" title="Editar o nome">' + ic('edit') + '</button>' +
       '<button type="button" class="iconbtn sm go" data-act="call" data-v="' + esc(d.r) + '" aria-label="Ligar para ' + esc(d.n) + '" title="Ligar">' + ic('phone') + '</button><button type="button" class="iconbtn sm" data-act="msg" data-v="' + esc(d.r) + '" aria-label="Mensagem para ' + esc(d.n) + '" title="Mensagem">' + ic('chat') + '</button></div></div>'
   }
   const v = state.rq.trim()
   const sep = t => '<div class="dsep">' + t + '</div>'
   let html = fixados.length ? sep('Favoritos') + fixados.map(linha).join('') + (lista.length ? sep('Recentes') : '') : ''
+  if (!fixados.length && lista.length && comAgenda) html += sep('Recentes')
   html += lista.map(linha).join('')
-  if (v && ehNumero(v) && !lista.some(d => d.r === v) && !fixados.some(d => d.r === v)) html = linha({ r: v, n: 'Ramal ' + v, conhecido: false, h: hue(v) }) + html
+  let naAgenda = false
+  if (comAgenda) {
+    const f = filtroAgenda()
+    for (const g of state.agenda.grupos) {
+      if (!q && f !== '*' && g.nome !== f) continue
+      const itens = g.itens.map(c => ({ ...daAgenda({ r: c.numero, n: c.nome, g: g.nome }), o: 'g:' + g.nome })).filter(d => !q || casaBusca(d.n + ' ' + d.r + ' ' + g.nome, state.rq))
+      if (!itens.length) continue
+      naAgenda = naAgenda || itens.some(d => d.r === v)
+      html += sep(esc(nomeGrupo(g.nome)) + ' · ' + itens.length) + itens.map(linha).join('')
+    }
+  }
+  if (v && ehNumero(v) && !naAgenda && !lista.some(d => d.r === v) && !fixados.some(d => d.r === v)) html = linha({ r: v, n: 'Ramal ' + v, conhecido: false, h: hue(v) }) + html
   el.innerHTML = html || (q ? '<div class="empty"><b>Ninguém com essa busca</b><span>Digite o número do ramal para ligar ou mandar mensagem.</span></div>' : '<div class="empty"><b>Ninguém por aqui ainda</b><span>Ligue ou mande uma mensagem pela aba Chamadas ou Conversas.</span></div>')
   const i = $('#nome-ed'); if (i) { i.focus(); i.select() }
 }
@@ -668,7 +750,7 @@ function formHTML () {
     (f.erro ? '<div class="erro" role="alert">' + esc(f.erro) + '</div>' : '') +
     '<div class="acoes"><button type="button" class="btn" data-act="form-cancela">Cancelar</button><button type="submit" class="btn prim"' + (f.salvando ? ' disabled' : '') + '>' + (f.salvando ? 'Salvando…' : 'Salvar') + '</button></div></form>'
 }
-const SECOES = [['contas', 'Contas', 'user'], ['audio', 'Áudio', 'mic'], ['toques', 'Toques e sons', 'bell'], ['automacoes', 'Automações', 'bot'], ['aparencia', 'Aparência', 'sun'], ['janela', 'Janela', 'janela'], ['sobre', 'Sobre', 'info']]
+const SECOES = [['contas', 'Contas', 'user'], ['agenda', 'Agenda', 'users'], ['audio', 'Áudio', 'mic'], ['toques', 'Toques e sons', 'bell'], ['automacoes', 'Automações', 'bot'], ['aparencia', 'Aparência', 'sun'], ['janela', 'Janela', 'janela'], ['sobre', 'Sobre', 'info']]
 // ocultaConfig = 1 no preferencias.toml (27/11, para instalar em massa): Contas, Toques e sons e Janela somem, e em
 // Audio fica so o primeiro bloco. Quem administra muda o resto no arquivo (o Rust tambem recusa pela tela). Sem
 // conta nenhuma, Contas fica: a primeira configuracao (o ramal e a senha) faz parte da instalacao.
@@ -701,7 +783,7 @@ const contaComProblema = () => state.contas.some(c => c.registro === 'falhou' ||
 function renderAjustes () {
   const vistas = secoesVistas()
   const sec = state.secao = vistas.some(s => s[0] === state.secao) ? state.secao : vistas[0][0]
-  const secoes = { contas: secContas, audio: secAudio, toques: secToques, automacoes: secAutomacoes, aparencia: secAparencia, janela: secJanela, sobre: secSobre }
+  const secoes = { contas: secContas, agenda: secAgenda, audio: secAudio, toques: secToques, automacoes: secAutomacoes, aparencia: secAparencia, janela: secJanela, sobre: secSobre }
   // Redesenhar a mesma secao (um botao la embaixo) nao volta para o topo.
   const antes = $('#cfgpane'), rolagem = antes && antes.dataset.sec === sec ? antes.scrollTop : 0
   $('#content').innerHTML = '<div class="cfg"><nav class="cfgnav" aria-label="Seções das configurações">' +
@@ -820,9 +902,11 @@ function secToques () {
       item('Volume do toque', p.toqueNoMaximo ? 'Com o volume máximo ligado, o toque vai cheio.' : '', '<input id="vol-toque" type="range" min="0" max="100" step="5" value="' + vol + '" aria-label="Volume do toque"' + (p.toqueNoMaximo ? ' disabled' : '') + '><span class="tab muted" id="vol-toque-v">' + vol + '%</span>') +
       item('Onde o toque sai', 'Um alto-falante só, ou todos ao mesmo tempo (headset e caixas de som), para ouvir de longe.', '<button type="button" class="chip" data-act="pick" data-k="altoFalanteToque" data-pop aria-haspopup="dialog" aria-expanded="false" title="Onde o toque sai"><span>' + esc(nomeSaidaToque()) + '</span>' + ic('caret', 'ic caret') + '</button>') +
       item('Volume máximo enquanto toca', 'Sobe a saída a 100% e tira o mudo enquanto toca. Quando para, volta ao volume de antes.', sw('toqueNoMaximo', p.toqueNoMaximo, 'Volume máximo enquanto toca'))) +
-    grupo('Sons da janela',
-      item('Estilo', 'Chamando, teclas, fim da ligação e mensagem.', msegHTML('sons', p.sons || 'modernos', [['modernos', 'Modernos'], ['classicos', 'Clássicos']], 'Estilo dos sons') +
-        '<button type="button" class="iconbtn sm" data-act="ouvir" data-v="chamando" aria-label="Ouvir o chamando" title="Ouvir o chamando">' + ic('play') + '</button>'))
+    // Os tons da ligacao (04/12) saem no alto-falante da voz: o "Ouvir" toca la, no estilo escolhido.
+    grupo('Sons da ligação',
+      item('Estilo', 'Chamando, ocupado, fim da ligação e chamada em espera, no alto-falante da voz. Também as teclas e a mensagem.', msegHTML('sons', p.sons || 'modernos', [['modernos', 'Modernos'], ['classicos', 'Clássicos']], 'Estilo dos sons')) +
+      item('Ouvir', '', [['chamando', 'Chamando'], ['ocupado', 'Ocupado'], ['fim', 'Fim da ligação']].map(([t, n]) =>
+        '<button type="button" class="chip ouvir" data-act="ouvir" data-v="' + t + '" title="Ouvir: ' + n + '">' + ic('play') + '<span>' + n + '</span></button>').join('')))
 }
 // Automacoes (28/11, a aba do robozinho): o que o app faz sozinho. Por ora, atender sozinho; desligado de padrao,
 // porque abre o microfone sem ninguem tocar no app.
@@ -840,11 +924,33 @@ function secAutomacoes () {
         msegHTML('atender-sozinho', modo, [['nunca', 'Nunca'], ['quando-pedir', 'Quando o PBX pedir'], ['sempre', 'Sempre']], 'Atender sozinho') + '</div></div>' +
       (modo === 'sempre' ? item('Depois de', 'Quanto tempo toca antes de atender.', msegHTML('atender-depois', depois, [['0', 'Na hora'], ['3', '3 s'], ['5', '5 s'], ['10', '10 s']], 'Atender depois de')) : ''))
 }
+// A agenda (04/12): o endereco fica no arquivo de preferencias, nao no app (o codigo e publico). So leitura.
+function secAgenda () {
+  const a = state.agenda, url = state.prefs.agenda || ''
+  const n = state.agendaLista.length
+  const situacao = !a.configurada ? 'Sem endereço: Ramais mostra só quem já ligou.'
+    : n ? plural(n, 'ramal', 'ramais') + ' em ' + plural(a.grupos.length, 'grupo', 'grupos') + (a.atualizada ? ', lida ' + quandoFoi(a.atualizada) : '') + '.'
+      : a.erro ? 'Ainda não carregou.' : 'Lendo…'
+  return cabeca('Agenda', 'Os ramais de todos, lidos de um endereço e agrupados (por filial, por setor). No app a agenda é só leitura: o que muda, muda na origem.') +
+    grupo('',
+      '<div class="item col"><div class="lb"><b>Endereço da lista</b><small>Uma lista em JSON, em grupos (como a do portal de ramais) ou plana. É lida ao abrir e a cada hora, e fica guardada para quando a rede faltar.</small></div>' +
+        '<div class="vl agenda-url"><input id="agenda-url" type="url" spellcheck="false" autocomplete="off" placeholder="http://servidor/api/ramais" aria-label="Endereço da lista" value="' + esc(url) + '">' +
+        '<button type="button" class="btn prim" data-act="agenda-salva">Salvar</button></div></div>' +
+      (state.confirmaAgenda ? '<div class="confirma" role="alert"><span>Tirar a agenda? Ramais volta a mostrar só quem já ligou.</span><button type="button" class="btn" data-act="agenda-nao">Cancelar</button><button type="button" class="btn perigo" data-act="agenda-tira">Tirar</button></div>' : '') +
+      item('Situação', situacao + (a.erro ? '<span class="erro-linha">' + ic('alert') + 'Não atualizou: ' + esc(a.erro) + '</span>' : ''),
+        a.configurada ? '<button type="button" class="btn" data-act="agenda-atualiza">' + ic('refresh') + 'Atualizar</button>' : ''))
+}
+// O flavor pela tela (04/12), quando permitido: sem ocultaConfig e sem permitirFlavor = 0 no arquivo.
+const podeTrocarFlavor = () => !oculta() && state.prefs.permitirFlavor !== false
+const FLAVORS = [['hexagon', 'Hexagon Call'], ['mcalls', 'M Calls']]
 function secAparencia () {
   const p = state.prefs
+  const visual = podeTrocarFlavor()
+    ? item('Visual', 'Hexagon Call, em verde, ou M Calls, em vermelho. A janela e a bandeja mudam na hora; as notificações, quando o app abrir de novo.',
+      '<button type="button" class="chip" data-act="pick" data-k="flavor" data-pop aria-haspopup="dialog" aria-expanded="false" title="Visual"><span>' + brandName() + '</span>' + ic('caret', 'ic caret') + '</button>')
+    : item('Visual', 'Definido neste computador por quem administra.', '<span class="pill" style="--c:var(--primary)"><span class="dot"></span>' + brandName() + '</span>')
   return cabeca('Aparência', '') +
-    grupo('', item('Tema', 'Sistema acompanha o claro ou escuro do computador.', msegHTML('tema', p.tema || 'sistema', [['sistema', 'Sistema'], ['claro', 'Claro'], ['escuro', 'Escuro']], 'Tema')) +
-      item('Visual', 'Muda no arquivo de preferências: <span class="mono">flavor = "mcalls"</span> liga o M Calls.', '<span class="pill" style="--c:var(--primary)"><span class="dot"></span>' + brandName() + '</span>'))
+    grupo('', item('Tema', 'Sistema acompanha o claro ou escuro do computador.', msegHTML('tema', p.tema || 'sistema', [['sistema', 'Sistema'], ['claro', 'Claro'], ['escuro', 'Escuro']], 'Tema')) + visual)
 }
 function secJanela () {
   const p = state.prefs
@@ -940,14 +1046,25 @@ function mandaTom (k) {
   const d = $('#dtmf-disp'); if (d) d.value = state.dtmf
   invoke('tons', { id: c.id, teclas: k }).catch(e => toast('O tom não saiu: ' + erroDe(e)))
 }
+async function salvaAgenda (url, b) {
+  if (b) b.disabled = true
+  try {
+    mudouAgenda(await invoke('salva_agenda', { url: url || null }))
+    state.prefs.agenda = url || null
+    toast(!url ? 'Agenda tirada.' : state.agenda.erro ? 'Endereço salvo, mas a lista não veio: ' + state.agenda.erro : 'Agenda salva.')
+  } catch (err) { toast('Não salvei: ' + erroDe(err)) }
+  if (b) b.disabled = false
+  if (state.view === 'ajustes') renderView()
+}
 async function acao (cmd, args, falha) {
   try { await invoke(cmd, args); return true } catch (e) { toast(falha + ': ' + erroDe(e)); return false }
 }
 
 // ---- Sons ----
-// Os da janela, sintetizados aqui (WebAudio), sem arquivo de som. O toque de quem liga nao e daqui: o telefone toca
-// (som::toque), para sair no alto-falante escolhido ou em todos. "Modernos": o chamando sao dois acordes suaves;
-// "Clássicos": o tom de chamada brasileiro (425 Hz, 1 s ligado e 4 s desligado). As teclas tocam o par do DTMF, baixo.
+// Os da janela, sintetizados aqui (WebAudio), sem arquivo de som: as teclas (o par do DTMF, baixo) e a mensagem. O
+// toque de quem liga e os tons da ligacao (chamando, ocupado, fim, chamada em espera) nao sao daqui: o telefone toca
+// (som::toque e som::tom), para sair no alto-falante da voz ou no escolhido para o toque (04/12: pela tela, as vezes
+// nao se ouviam).
 let audioCtx = null
 function ctxSom () {
   try {
@@ -966,21 +1083,18 @@ function nota (freqs, quando, dur, vol, plano) {
   g.connect(c.destination)
   for (const f of [].concat(freqs)) { const o = c.createOscillator(); o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + dur + 0.05) }
 }
-let repeticao = null
-function repete (tocar, cada) { paraSom(); tocar(); repeticao = setInterval(tocar, cada) }
-function paraSom () { if (repeticao) { clearInterval(repeticao); repeticao = null } }
 const DTMF = { 1: [697, 1209], 2: [697, 1336], 3: [697, 1477], 4: [770, 1209], 5: [770, 1336], 6: [770, 1477], 7: [852, 1209], 8: [852, 1336], 9: [852, 1477], '*': [941, 1209], 0: [941, 1336], '#': [941, 1477] }
 const SONS = {
-  chamando: () => state.prefs.sons === 'classicos'
-    ? repete(() => nota(425, 0, 1, 0.045, true), 5000)
-    : repete(() => { nota([523.25, 659.25], 0, 0.7, 0.03); nota([587.33, 783.99], 0.75, 0.8, 0.026) }, 3200),
   tecla: k => { if (DTMF[k]) nota(DTMF[k], 0, state.prefs.sons === 'classicos' ? 0.12 : 0.09, state.prefs.sons === 'classicos' ? 0.03 : 0.02, state.prefs.sons === 'classicos') },
-  fim: () => state.prefs.sons === 'classicos'
-    ? [0, 0.35, 0.7].forEach(t => nota(425, t, 0.25, 0.04, true))
-    : (nota(659.25, 0, 0.18, 0.04), nota(440, 0.16, 0.32, 0.04)),
-  mensagem: () => { nota(987.77, 0, 0.14, 0.035); nota(1318.5, 0.08, 0.22, 0.03) },
-  // A chamada em espera: dois bipes curtos e baixos a cada 4 s, por cima da ligacao (o toque cheio nao toca).
-  espera: () => repete(() => { nota(880, 0, 0.12, 0.02); nota(880, 0.25, 0.12, 0.02) }, 4000)
+  mensagem: () => { nota(987.77, 0, 0.14, 0.035); nota(1318.5, 0.08, 0.22, 0.03) }
+}
+
+/** A agenda nova (lida de novo, ou o endereco mudou): os nomes e as telas que a mostram. */
+function mudouAgenda (agenda) {
+  state.agenda = agenda; indexaAgenda()
+  if (state.view === 'ramais' && !state.editaNome) renderRamais()
+  if (state.view === 'ajustes' && state.secao === 'agenda' && document.activeElement && document.activeElement.id !== 'agenda-url') renderView()
+  if (state.view === 'chamadas') renderMatch()
 }
 
 // ---- Avisos do telefone ----
@@ -990,6 +1104,7 @@ function aplica (e) {
   state.contas = e.contas; state.prefs = e.preferencias; state.erroPrefs = e.erroPreferencias; state.temChaveiro = e.temChaveiro; state.pasta = e.pasta
   state.hist = e.historico; state.convs = e.conversas; state.toques = e.toques || []
   state.apelidos = e.apelidos || {}; state.favoritos = e.favoritos || []; state.presencas = e.presencas || {}; state.missedNew = e.perdidas || 0
+  if (e.agenda) { state.agenda = e.agenda; indexaAgenda() }
   if (e.chamada && !state.call) {
     const c = e.chamada
     state.call = { id: c.id, kind: c.atendida ? 'active' : c.entrada ? 'incoming' : 'outgoing', r: c.ramal, t0: c.desde * 1000, gravando: c.gravando }
@@ -1024,9 +1139,8 @@ function recebe (a) {
     case 'recebendo':
       if (a.nome) state.nomes[a.ramal] = a.nome
       if (a.espera && state.call) {
-        // Chamada em espera: o cartao de cima, com bipes baixos; a ligacao do ar segue.
+        // Chamada em espera: o cartao de cima (os bipes baixos, o telefone toca); a ligacao do ar segue.
         state.outra = { id: a.id, kind: 'incoming', r: a.ramal, conta: a.conta }
-        SONS.espera()
         if (state.view === 'chamadas') renderLeft(); else toast(pessoa(a.ramal).n + ' está ligando (chamada em espera, na aba Chamadas).')
         renderStrip()
         break
@@ -1054,19 +1168,19 @@ function recebe (a) {
       if (state.call && state.call.id === a.id) toast('Atendida sozinha (Ajustes → Automações).')
       break
     case 'tocando':
-      if (daChamada(a.id) && !state.call.tocando) { state.call.tocando = true; SONS.chamando(); if (state.view === 'chamadas') renderLeft(); renderStrip() }
+      if (daChamada(a.id) && !state.call.tocando) { state.call.tocando = true; if (state.view === 'chamadas') renderLeft(); renderStrip() }
       break
     case 'atendida':
       if (daOutra(a.id)) {
         // A chamada em espera atendida: a do ar ja foi para a espera, e a nova vem para o ar.
-        paraSom(); marcaFx('conectou')
+        marcaFx('conectou')
         Object.assign(state.outra, { kind: 'active', t0: Date.now(), codec: a.codec, gravando: a.gravando, held: false })
         arrumaLigacoes()
         if (state.view === 'chamadas') renderLeft(); renderStrip()
         break
       }
       if (daChamada(a.id) || (state.call && !state.call.id && state.call.kind === 'outgoing')) {
-        paraSom(); marcaFx('conectou')
+        marcaFx('conectou')
         Object.assign(state.call, { id: a.id, kind: 'active', t0: Date.now(), codec: a.codec, gravando: a.gravando })
         if (state.view === 'chamadas') renderLeft(); renderStrip()
       }
@@ -1095,19 +1209,17 @@ function recebe (a) {
       }
       break
     case 'erro': toast(a.texto); break
+    case 'agenda': mudouAgenda(a.agenda); break
     case 'encerrada': {
       state.hist.push(a.item)
       if (daOutra(a.id)) {
         // A segunda acabou (desligaram, ou a chamada em espera desistiu): a do ar segue sozinha.
-        if (state.outra.kind === 'incoming') paraSom()
         state.outra = null
       } else if (daChamada(a.id) && state.outra) {
         // A do ar acabou com outra: a em espera vem para a tela, ainda em espera (o Espera tira); a chamada em espera
         // que tocava passa a tocar de verdade (o telefone toca o toque).
-        paraSom()
-        if (state.call.kind !== 'incoming') SONS.fim()
         state.call = state.outra; state.outra = null; state.panel = 'call'
-      } else if (daChamada(a.id)) { const era = state.call.kind; comecaFim(state.call, a.item); paraSom(); state.call = null; if (era !== 'incoming') SONS.fim() }
+      } else if (daChamada(a.id)) { comecaFim(state.call, a.item); state.call = null }
       const d = pessoa(a.item.ramal)
       // Na aba Chamadas, o fim no lugar do teclado ja diz o que houve; o aviso de baixo fica para as outras abas.
       if (state.view !== 'chamadas') toast(peloNaoPerturbe(a.item) ? 'Ligação de ' + d.n + ' recusada: não perturbe.' : perdida(a.item) ? 'Ligação perdida de ' + d.n + '.' : emOutroRamal(a.item) ? 'Ligação de ' + d.n + ' atendida em outro ramal.' : transferida(a.item) ? 'Ligação transferida · ' + fmt(a.item.duracao) : a.item.atendida ? 'Ligação encerrada · ' + fmt(a.item.duracao) : a.item.fim)
@@ -1288,10 +1400,10 @@ document.addEventListener('click', async e => {
       break
     }
     case 'outra-atende':
-      if (state.outra && state.outra.kind === 'incoming') { paraSom(); await acao('atende', { id: state.outra.id }, 'Não atendi') }
+      if (state.outra && state.outra.kind === 'incoming') { await acao('atende', { id: state.outra.id }, 'Não atendi') }
       break
     case 'outra-recusa':
-      if (state.outra && state.outra.kind === 'incoming') { paraSom(); await acao('desliga', { id: state.outra.id }, 'Não recusei') }
+      if (state.outra && state.outra.kind === 'incoming') { await acao('desliga', { id: state.outra.id }, 'Não recusei') }
       break
     case 'conferencia':
       if (state.outra && state.outra.kind === 'active' && c && c.kind === 'active') await acao('conferencia', {}, 'A conferência não começou')
@@ -1402,7 +1514,7 @@ document.addEventListener('click', async e => {
       } catch (err) { toast('Não excluí: ' + erroDe(err)) }
       renderRecent(); break
     }
-    case 'nome-edita': state.editaNome = v; renderDlist(); break
+    case 'nome-edita': state.editaNome = v; state.editaOnde = b.dataset.o || null; renderDlist(); break
     case 'nome-nao': state.editaNome = null; renderDlist(); break
     case 'favorito': {
       const sim = b.getAttribute('aria-pressed') !== 'true'
@@ -1428,7 +1540,9 @@ document.addEventListener('click', async e => {
     case 'atender-depois': state.prefs.atenderDepois = Number(v); salvaPrefs(); renderView(); break
     case 'ouvir':
       if (state.call) { toast('Durante a ligação, não.'); break }
-      SONS[v](); setTimeout(paraSom, state.prefs.sons === 'classicos' ? 1200 : 1600); break
+      b.disabled = true
+      try { await invoke('ouve_tom', { tom: v }) } catch (err) { toast('Não tocou: ' + erroDe(err)) }
+      b.disabled = false; break
     case 'toque': state.prefs.toque = v; salvaPrefs(); renderView(); break
     case 'minimizar': janela.minimize(); break
     case 'fechar': janela.close(); break
@@ -1454,6 +1568,11 @@ document.addEventListener('click', async e => {
     }
     case 'pick': {
       const k = b.dataset.k
+      if (k === 'flavor') {
+        openPop(b, '<div class="pop-title">' + esc(b.title) + '</div><div role="radiogroup">' +
+          FLAVORS.map(([id, nome]) => '<button type="button" class="opt" role="radio" aria-checked="' + ((state.prefs.flavor || 'hexagon') === id) + '" data-act="picked" data-k="flavor" data-v="' + id + '"><span class="ck">' + ic('check') + '</span><span class="nm">' + nome + '</span></button>').join('') + '</div>', 'pick-flavor')
+        break
+      }
       if (k === 'altoFalanteToque') {
         const atual = saidaToque()
         openPop(b, '<div class="pop-title">' + esc(b.title) + '</div><div role="radiogroup">' +
@@ -1467,9 +1586,35 @@ document.addEventListener('click', async e => {
         opcoes.map(o => '<button type="button" class="opt" role="radio" aria-checked="' + ((!o.id && !atual) || o.id === atual) + '" data-act="picked" data-k="' + k + '" data-v="' + esc(o.id || '') + '"><span class="ck">' + ic('check') + '</span><span class="nm">' + esc(o.nome) + '</span></button>').join('') + '</div>', 'pick-' + k)
       break
     }
+    case 'filtro-agenda': {
+      const f = filtroAgenda(), n = state.agendaLista.length
+      const opcao = (val, nome, qtd) => '<button type="button" class="opt" role="radio" aria-checked="' + (f === val) + '" data-act="filtrou" data-v="' + esc(val) + '"><span class="ck">' + ic('check') + '</span><span class="nm">' + esc(nome) + '</span><span class="ct">' + qtd + '</span></button>'
+      openPop(b, '<div class="pop-title">' + esc(b.title) + '</div><div role="radiogroup">' + opcao('*', 'Todos', n) +
+        state.agenda.grupos.map(g => opcao(g.nome, nomeGrupo(g.nome), g.itens.length)).join('') + '</div>', 'filtro-agenda')
+      break
+    }
+    case 'filtrou': state.filtroAgenda = v; closePop(); renderRamais(); break
+    case 'agenda-salva': {
+      const i = $('#agenda-url'), url = i ? i.value.trim() : ''
+      // Tirar a agenda (o campo vazio) pede confirmacao.
+      if (!url && state.prefs.agenda) { state.confirmaAgenda = true; renderView(); break }
+      await salvaAgenda(url, b)
+      break
+    }
+    case 'agenda-nao': state.confirmaAgenda = false; renderView(); break
+    case 'agenda-tira': state.confirmaAgenda = false; await salvaAgenda('', b); break
+    case 'agenda-atualiza':
+      b.disabled = true
+      try { mudouAgenda(await invoke('atualiza_agenda')); toast(state.agenda.erro ? 'Não atualizou: ' + state.agenda.erro : 'Agenda atualizada.') } catch (err) { toast('Não atualizou: ' + erroDe(err)) }
+      if (state.view === 'ajustes') renderView()
+      break
     case 'picked': {
       const k = b.dataset.k, id = v || null
       closePop()
+      if (k === 'flavor') {
+        try { await invoke('muda_flavor', { flavor: id }); state.prefs.flavor = id; renderChrome(); renderView() } catch (err) { toast('Não troquei: ' + erroDe(err)) }
+        break
+      }
       if (k === 'microfoneLigacao') {
         try { await invoke('troca_microfone', { microfone: id }); state.prefs.microfone = id; toast('Microfone trocado. Fale alguma coisa.') } catch (err) { toast('Não troquei: ' + erroDe(err)) }
         break
@@ -1514,7 +1659,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#pop').hidden) { const a = popAnchor; closePop(); if (a) a.focus(); return }
   if (t.id === 'msg-in' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); return }
   if (t.id === 'nome-ed' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); const b = $(e.key === 'Enter' ? '[data-act="nome-sim"]' : '[data-act="nome-nao"]'); if (b) b.click(); return }
-  if (t.id === 'rq' && e.key === 'Enter') { const g = $('#dlist [data-act="call"]'); if (g) g.click(); return }
+  if (t.id === 'agenda-url' && e.key === 'Enter') { e.preventDefault(); const g = $('[data-act="agenda-salva"]'); if (g) g.click(); return }
+  // Enter liga para o primeiro achado; com a busca vazia, nao (seria o primeiro da agenda).
+  if (t.id === 'rq' && e.key === 'Enter') { const g = t.value.trim() && $('#dlist [data-act="call"]'); if (g) g.click(); return }
   if (t.id === 'cq' && e.key === 'Enter') { const v = t.value.trim(); const primeiroItem = $('#clist .citem'); if (primeiroItem) primeiroItem.click(); else if (v) { state.open = v; state.cq = ''; renderView() } return }
   if (t.id === 'dial-main' && e.key === 'Enter') { e.preventDefault(); const g = document.querySelector('[data-act="dialgo"]'); if (g) g.click(); return }
   if (t.id === 'dial-transfer' && e.key === 'Enter') { e.preventDefault(); const g = document.querySelector('[data-act="transfere"]'); if (g) g.click(); return }

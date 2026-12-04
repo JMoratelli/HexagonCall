@@ -31,13 +31,30 @@
         M(hoje(9, 52), '1002', true, 'Thanks!'), M(hoje(10, 5), '1005', true, 'The printer on the 2nd floor is back online.')]
     : [M(hoje(9, 50), '1002', true, 'O cliente da mesa 3 está esperando na linha.'), M(hoje(9, 51), '1002', false, 'Já ligo pra ele.'),
         M(hoje(9, 52), '1002', true, 'Obrigada!'), M(hoje(10, 5), '1005', true, 'A impressora do 2º andar voltou.')]
+  // A agenda de exemplo (04/12): grupos como as filiais do portal de ramais, com "Setor - Pessoa".
+  const G = (nome, itens) => ({ nome, itens: itens.map(([numero, n]) => ({ numero, nome: n })) })
+  const agenda = {
+    configurada: true,
+    atualizada: agora() - 1500,
+    erro: null,
+    grupos: en
+      ? [G('MAIN STORE', [['1001', 'IT - Alex'], ['1002', 'Reception'], ['1003', 'Finance'], ['1005', 'Support'], ['1006', 'Board'], ['1007', 'Purchasing'],
+          ['1008', 'Purchasing - Sam'], ['1009', 'Finance - Robin'], ['1010', 'HR - Casey'], ['1011', 'Marketing - Jordan']]),
+        G('NORTH STORE', [['2001', 'Front desk'], ['2002', 'Manager - Taylor'], ['2003', 'Bakery'], ['2004', 'Butcher'], ['2005', 'Checkout supervisor']]),
+        G('DISTRIBUTION CENTER', [['3001', 'Dock'], ['3002', 'Inventory - Morgan'], ['3003', 'Logistics - Riley'], ['3004', 'Cold storage']])]
+      : [G('LOJA CENTRO', [['1001', 'TI - Jurandir'], ['1002', 'Recepção'], ['1003', 'Financeiro'], ['1005', 'Suporte TI'], ['1006', 'Diretoria'], ['1007', 'Compras'],
+          ['1008', 'Compras - Bruno'], ['1009', 'Financeiro - Carla'], ['1010', 'RH - Dênis'], ['1011', 'Marketing - Elisa']]),
+        G('LOJA DO NORTE', [['2001', 'Atendimento'], ['2002', 'Gerência - Fábio'], ['2003', 'Padaria'], ['2004', 'Açougue'], ['2005', 'Fiscal de caixa']]),
+        G('CENTRO DE DISTRIBUIÇÃO', [['3001', 'Doca'], ['3002', 'Estoque - Gabriel'], ['3003', 'Logística - Helena'], ['3004', 'Câmara fria']])]
+  }
   const estado = {
     idioma: en ? 'en' : 'pt',
+    agenda,
     contas: [{ id: conta, usuario: '1001', dominio: 'pbx.exemplo.com.br', porta: 5060, nome: en ? 'Alex' : 'Jurandir', registra: true, principal: true, registro: 'registrado', detalhe: null, senha: 'chaveiro', pbxMs: 18, pbxEm: agora() - 8, semResposta: false, falhaDeRede: false, foraDesde: null }],
     chamada: null,
     historico: historico.filter(h => h.quando < agora()),
     conversas: conversas.filter(c => c.quando < agora()),
-    preferencias: { flavor: 'hexagon', tema: 'sistema', microfone: null, altoFalante: null, trazerParaFrente: true, sons: 'modernos', toque: 'colmeia', volumeToque: 50, toqueEmTodos: false, toqueNoMaximo: false, pausarMusica: true, atenderSozinho: 'nunca', atenderDepois: 3, gravar: true, guardarGravacoes: 30, cancelarEco: true, reduzirRuido: true, vozNitida: true, permitirNaoPerturbe: true, naoPerturbe: false },
+    preferencias: { flavor: 'hexagon', tema: 'sistema', microfone: null, altoFalante: null, trazerParaFrente: true, sons: 'modernos', toque: 'colmeia', volumeToque: 50, toqueEmTodos: false, toqueNoMaximo: false, pausarMusica: true, atenderSozinho: 'nunca', atenderDepois: 3, gravar: true, guardarGravacoes: 30, cancelarEco: true, reduzirRuido: true, vozNitida: true, permitirNaoPerturbe: true, naoPerturbe: false, permitirFlavor: true, agenda: 'http://pbx.exemplo.com.br/agenda.json' },
     temChaveiro: true,
     pasta: en ? '/home/alex/.config/hexagon-call' : '/home/usuario/.config/hexagon-call',
     toques: [{ id: 'colmeia', nome: en ? 'Hive' : 'Colmeia' }, { id: 'marimba', nome: 'Marimba' }, { id: 'sino', nome: en ? 'Bell' : 'Sino' }, { id: 'alerta', nome: en ? 'Alert' : 'Alerta', forte: true }],
@@ -63,7 +80,10 @@
     nao_perturbe: () => estado,
     favorita: a => { const f = estado.favoritos.filter(r => r !== a.ramal); if (a.sim) f.push(a.ramal); estado.favoritos = f; return f },
     salva_nome: a => ({ ...estado.apelidos, [a.ramal]: a.nome }),
-    viu_perdidas: () => null
+    viu_perdidas: () => null,
+    salva_agenda: a => { estado.agenda = a.url ? { ...agenda, atualizada: agora() } : { configurada: false, grupos: [], atualizada: null, erro: null }; return estado.agenda },
+    atualiza_agenda: () => { estado.agenda = { ...estado.agenda, atualizada: agora() }; return estado.agenda },
+    muda_flavor: a => { estado.preferencias.flavor = a.flavor; return null }
   }
   window.__falso = { estado, avisa, conta, NOMES }
   window.__TAURI__ = {

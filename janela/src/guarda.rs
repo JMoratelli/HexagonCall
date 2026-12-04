@@ -96,8 +96,9 @@ pub enum Tema {
     Escuro,
 }
 
-/// Os sons do app (sintetizados na tela): o toque de quem liga e o mesmo nos
-/// dois; muda o de chamando, as teclas e os avisos.
+/// O estilo dos sons do app: o toque de quem liga e o mesmo nos dois; mudam
+/// os tons da ligacao (`som::tom`: chamando, ocupado, fim, chamada em espera,
+/// tocados pelo telefone), as teclas e a mensagem (na tela).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sons {
@@ -123,7 +124,9 @@ pub enum AtenderSozinho {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Preferencias {
-    /// So pelo arquivo; a tela nao muda. `marca` era o nome de antes.
+    /// Pelo arquivo ou, quando permitido (`troca_flavor_permitida`), pela
+    /// tela (Aparencia, o comando `muda_flavor`, 04/12); nao pelas
+    /// preferencias da tela. `marca` era o nome de antes.
     #[serde(alias = "marca")]
     pub flavor: Flavor,
     pub tema: Tema,
@@ -177,8 +180,17 @@ pub struct Preferencias {
     pub nao_perturbe: bool,
     /// So pelo arquivo: `permitirNaoPerturbe = 0` tira a opcao, para os
     /// setores que nao a teriam.
-    #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
+    #[serde(with = "permissao")]
     pub permitir_nao_perturbe: bool,
+    /// So pelo arquivo: `permitirFlavor = 0` tira da tela a troca do flavor
+    /// (com `ocultaConfig` ela ja nao aparece).
+    #[serde(with = "permissao")]
+    pub permitir_flavor: bool,
+    /// O endereco da agenda (`crate::agenda`, 04/12), que no app e so
+    /// leitura. Pelo arquivo ou por Ajustes -> Agenda (o comando
+    /// `salva_agenda`), nao pelas preferencias da tela; com `ocultaConfig`, so
+    /// pelo arquivo. Nao vai no codigo: o repositorio e publico.
+    pub agenda: Option<String>,
     /// So pelo arquivo: `"pt"` ou `"en"` fixa o idioma; sem ele, o do sistema
     /// (`crate::idioma`).
     pub idioma: Option<crate::idioma::Idioma>,
@@ -257,16 +269,51 @@ mod trava {
     }
 }
 
+/// As chaves `permitir...`: so `1` e `true` permitem. O que nao vale (`"0"`,
+/// `2`) proibe, porque quem escreveu a chave queria restringir; sem a chave,
+/// fica o padrao (permitido). O avesso da `trava`.
+mod permissao {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    pub fn serialize<S: Serializer>(sim: &bool, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bool(*sim)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Valor {
+            Sim(bool),
+            Numero(i64),
+            Texto(String),
+            Outro(serde::de::IgnoredAny),
+        }
+        Ok(match Valor::deserialize(d)? {
+            Valor::Sim(b) => b,
+            Valor::Numero(n) => n == 1,
+            Valor::Texto(s) => matches!(s.trim(), "1" | "true"),
+            Valor::Outro(_) => false,
+        })
+    }
+}
+
 impl Preferencias {
     /// O nao perturbe vale: ligado e permitido.
     pub const fn em_nao_perturbe(&self) -> bool {
         self.nao_perturbe && self.permitir_nao_perturbe
     }
 
+    /// A tela pode trocar o flavor: sem `ocultaConfig` e sem `permitirFlavor = 0`.
+    pub const fn troca_flavor_permitida(&self) -> bool {
+        !self.oculta_config && self.permitir_flavor
+    }
+
     /// As preferencias que a tela mandou, depois de tirar o que ela nao muda:
-    /// o flavor, o `ocultaConfig`, o abrir com o sistema e o nao perturbe (que
-    /// tem comando proprio) ficam como estao no arquivo; com `ocultaConfig`, so
-    /// vale o que a tela mostra (o tema e o primeiro bloco de Audio).
+    /// o `ocultaConfig`, o abrir com o sistema e o que tem comando proprio (o
+    /// flavor, a agenda, o nao perturbe) ficam como estao no arquivo; com
+    /// `ocultaConfig`, so vale o que a tela mostra (o tema e o primeiro bloco
+    /// de Audio).
     pub fn com_o_que_a_tela_muda(&self, tela: Self) -> Self {
         if self.oculta_config {
             Self {
@@ -283,6 +330,8 @@ impl Preferencias {
                 abrir_com_o_sistema: self.abrir_com_o_sistema,
                 nao_perturbe: self.nao_perturbe,
                 permitir_nao_perturbe: self.permitir_nao_perturbe,
+                permitir_flavor: self.permitir_flavor,
+                agenda: self.agenda.clone(),
                 idioma: self.idioma,
                 ..tela
             }
@@ -314,6 +363,8 @@ impl Default for Preferencias {
             voz_nitida: true,
             nao_perturbe: false,
             permitir_nao_perturbe: true,
+            permitir_flavor: true,
+            agenda: None,
             idioma: None,
             oculta_config: false,
             abrir_com_o_sistema: None,
@@ -436,6 +487,24 @@ impl Guarda {
 
     /// As preferencias para mudar e gravar: erro quando o arquivo existe e nao
     /// abre, para nao gravar o padrao por cima do que esta la.
+    /// Le, muda e grava o `preferencias.toml`, um de cada vez: a tela, a troca
+    /// do flavor, a agenda, o nao perturbe e o microfone gravam de threads
+    /// diferentes, e um desfaria o que o outro acabou de gravar. Um arquivo
+    /// com erro nao se grava por cima. `muda` pode recusar (Err) sem gravar.
+    pub fn muda_preferencias<T>(
+        &self,
+        muda: impl FnOnce(&mut Preferencias) -> Result<T, String>,
+    ) -> Result<T, String> {
+        static VEZ: Mutex<()> = Mutex::new(());
+        let _vez = VEZ.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut p = self.preferencias_lidas().map_err(|e| {
+            format!("o arquivo de preferências tem um erro; corrija ou apague: {e}")
+        })?;
+        let r = muda(&mut p)?;
+        self.grava_preferencias(&p)?;
+        Ok(r)
+    }
+
     pub fn preferencias_lidas(&self) -> Result<Preferencias, String> {
         let caminho = self.arquivo("preferencias.toml");
         let texto = match le_texto(&caminho) {
@@ -1188,6 +1257,8 @@ mod testes {
             voz_nitida: true,
             nao_perturbe: true,
             permitir_nao_perturbe: false,
+            permitir_flavor: false,
+            agenda: Some("http://pbx.exemplo.com.br/agenda.json".into()),
             idioma: None,
             oculta_config: true,
             abrir_com_o_sistema: Some(true),
@@ -1285,12 +1356,36 @@ mod testes {
     }
 
     #[test]
+    fn permitir_so_com_um_ou_true_e_o_que_nao_vale_proibe() {
+        for (texto, sim) in [
+            ("permitirFlavor = 1", true),
+            ("permitirFlavor = true", true),
+            ("permitirFlavor = \"1\"", true),
+            ("permitirFlavor = 0", false),
+            ("permitirFlavor = false", false),
+            ("permitirFlavor = \"0\"", false),
+            ("permitirFlavor = 2", false),
+            ("permitirFlavor = 0.0", false),
+            ("permitirFlavor = [1]", false),
+            ("", true),
+        ] {
+            let p = preferencias_de(texto);
+            assert_eq!(p.permitir_flavor, sim, "{texto}");
+            assert_eq!(p.troca_flavor_permitida(), sim, "{texto}");
+            let n = preferencias_de(&texto.replace("permitirFlavor", "permitirNaoPerturbe"));
+            assert_eq!(n.permitir_nao_perturbe, sim, "{texto}");
+        }
+        assert!(!preferencias_de("ocultaConfig = 1\npermitirFlavor = 1").troca_flavor_permitida());
+    }
+
+    #[test]
     fn com_oculta_config_a_tela_so_muda_o_que_mostra() {
         let arquivo = Preferencias {
             oculta_config: true,
             abrir_com_o_sistema: Some(true),
             toque: "alerta".into(),
             gravar: true,
+            agenda: Some("http://pbx.exemplo.com.br/agenda.json".into()),
             ..Preferencias::default()
         };
         let tela = Preferencias {
@@ -1307,6 +1402,8 @@ mod testes {
             abrir_com_o_sistema: Some(false),
             nao_perturbe: true,
             permitir_nao_perturbe: false,
+            permitir_flavor: false,
+            agenda: Some("http://outro.exemplo.com.br/agenda.json".into()),
             idioma: None,
             ..Preferencias::default()
         };
@@ -1322,7 +1419,7 @@ mod testes {
             }
         );
         // Sem ocultaConfig, a tela muda tudo menos o que e so do arquivo (e o
-        // nao perturbe, que tem comando proprio).
+        // que tem comando proprio: o flavor, a agenda e o nao perturbe).
         let livre = Preferencias {
             oculta_config: false,
             ..arquivo
@@ -1335,6 +1432,8 @@ mod testes {
                 abrir_com_o_sistema: Some(true),
                 nao_perturbe: false,
                 permitir_nao_perturbe: true,
+                permitir_flavor: true,
+                agenda: Some("http://pbx.exemplo.com.br/agenda.json".into()),
                 idioma: None,
                 ..tela
             }

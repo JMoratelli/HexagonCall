@@ -11,6 +11,7 @@
 //! quando para (pactl, do PipeWire ou do PulseAudio). No Windows, por
 //! enquanto, so o volume cheio do proprio toque.
 
+use crate::tom::{Estilo, Tom};
 use crate::{ErroSom, configuracao_de_saida, saida, todas_as_saidas};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
@@ -25,6 +26,9 @@ pub enum Forma {
     /// Cheia do comeco ao fim (sobe em 5 ms, sai nos ultimos 10 ms), com os
     /// harmonicos impares de uma onda quadrada: os toques fortes.
     Firme,
+    /// Senoide pura e cheia (sobe e sai em 15 ms): os tons classicos de
+    /// telefone (`crate::tom`).
+    Plana,
 }
 
 #[derive(Debug, Clone)]
@@ -206,12 +210,13 @@ pub fn amostra(toque: &Toque, t: f32) -> f32 {
                 (dt / 0.015).min(1.0) * queda * queda
             }
             Forma::Firme => (dt / 0.005).min(1.0).min((n.dur - dt) / 0.01),
+            Forma::Plana => (dt / 0.015).min(1.0).min((n.dur - dt) / 0.015),
         };
         let peso = n.vol / n.freqs.len().max(1) as f32;
         for f in &n.freqs {
             let x = TAU * f * dt;
             let onda = match n.forma {
-                Forma::Sino => x.sin(),
+                Forma::Sino | Forma::Plana => x.sin(),
                 // A quadrada ate o 5o harmonico chega a 0,93: o 1,05 a leva a 0,98, sem cortar.
                 Forma::Firme => 1.05 * (x.sin() + (3.0 * x).sin() / 3.0 + (5.0 * x).sin() / 5.0),
             };
@@ -255,7 +260,7 @@ impl Tocador {
         };
         let mut fluxos = Vec::new();
         for d in &dispositivos {
-            match abre(d, Arc::clone(&toque), amplitude) {
+            match abre(d, Arc::clone(&toque), amplitude, true) {
                 Ok(f) => fluxos.push(f),
                 Err(e) => debug!("toque: uma saida nao abriu: {e}"),
             }
@@ -270,6 +275,24 @@ impl Tocador {
             volumes,
         })
     }
+
+    /// Um tom da ligacao (`crate::tom`) na saida da voz (None: a padrao), no
+    /// volume dele e sem mexer no volume do sistema. O que toca uma vez fica
+    /// em silencio no fim, ate largarem o tocador.
+    pub fn tom(tom: Tom, estilo: Estilo, saida_da_voz: Option<&str>) -> Result<Self, ErroSom> {
+        let d = saida(saida_da_voz)?;
+        let fluxo = abre(
+            &d,
+            Arc::new(crate::tom::toque(tom, estilo)),
+            crate::tom::AMPLITUDE,
+            tom.repete(),
+        )?;
+        info!(?tom, ?estilo, "tom");
+        Ok(Self {
+            _fluxos: vec![fluxo],
+            volumes: Vec::new(),
+        })
+    }
 }
 
 impl Drop for Tocador {
@@ -278,14 +301,19 @@ impl Drop for Tocador {
     }
 }
 
-fn abre(d: &cpal::Device, toque: Arc<Toque>, amplitude: f32) -> Result<cpal::Stream, ErroSom> {
+fn abre(
+    d: &cpal::Device,
+    toque: Arc<Toque>,
+    amplitude: f32,
+    repete: bool,
+) -> Result<cpal::Stream, ErroSom> {
     let config = configuracao_de_saida(d)?;
     let formato = d.default_output_config()?.sample_format();
     let fluxo = match formato {
-        SampleFormat::F32 => fluxo::<f32>(d, config, toque, amplitude)?,
-        SampleFormat::I16 => fluxo::<i16>(d, config, toque, amplitude)?,
-        SampleFormat::I32 => fluxo::<i32>(d, config, toque, amplitude)?,
-        SampleFormat::U16 => fluxo::<u16>(d, config, toque, amplitude)?,
+        SampleFormat::F32 => fluxo::<f32>(d, config, toque, amplitude, repete)?,
+        SampleFormat::I16 => fluxo::<i16>(d, config, toque, amplitude, repete)?,
+        SampleFormat::I32 => fluxo::<i32>(d, config, toque, amplitude, repete)?,
+        SampleFormat::U16 => fluxo::<u16>(d, config, toque, amplitude, repete)?,
         outro => return Err(ErroSom::Formato(outro.to_string())),
     };
     fluxo.play()?;
@@ -297,6 +325,7 @@ fn fluxo<T>(
     config: StreamConfig,
     toque: Arc<Toque>,
     amplitude: f32,
+    repete: bool,
 ) -> Result<cpal::Stream, ErroSom>
 where
     T: SizedSample + FromSample<f32> + Send + 'static,
@@ -304,15 +333,25 @@ where
     let canais = usize::from(config.channels.max(1));
     #[allow(clippy::cast_precision_loss)]
     let passo = 1.0 / config.sample_rate.max(1) as f32;
+    let periodo = toque.periodo.max(0.01);
     let mut t = 0.0f32;
     Ok(d.build_output_stream(
         config,
         move |dados: &mut [T], _: &cpal::OutputCallbackInfo| {
             for quadro in dados.chunks_exact_mut(canais) {
-                let v = T::from_sample(amplitude * amostra(&toque, t));
-                quadro.fill(v);
-                // Volta no fim de cada periodo: o tempo nao cresce sem limite.
-                t = (t + passo).rem_euclid(toque.periodo.max(0.01));
+                let v = if t < periodo {
+                    amplitude * amostra(&toque, t)
+                } else {
+                    0.0
+                };
+                quadro.fill(T::from_sample(v));
+                // Volta no fim de cada periodo (o tempo nao cresce sem limite),
+                // ou para no fim, no que toca uma vez.
+                t = if repete {
+                    (t + passo).rem_euclid(periodo)
+                } else {
+                    (t + passo).min(periodo)
+                };
             }
         },
         |e| warn!("toque: {e}"),

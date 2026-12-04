@@ -15,10 +15,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::{info, warn};
 
 /// De quanto em quanto tempo a agenda e lida de novo.
@@ -426,6 +426,129 @@ impl Agenda {
     }
 }
 
+// ---- A presenca da agenda ----
+
+/// Quantos ramais da agenda uma conta assina, no maximo (a maior filial tem
+/// 196; "Todos" pega os primeiros da lista).
+pub const PRESENCA_MAXIMO: usize = 250;
+/// O espaco entre uma assinatura e outra: o PBX nao recebe a filial de uma
+/// vez. Na bancada, 196 com 100 ms levaram 32 s, sem recusa por excesso.
+pub const PRESENCA_ESPACO: Duration = Duration::from_millis(50);
+/// Quanto um ramal fica assinado depois de sair da tela: trocar de aba e
+/// voltar nao assina tudo de novo.
+pub const PRESENCA_SOLTA: Duration = Duration::from_secs(60);
+
+/// O que fazer agora com a presenca da agenda.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Passo {
+    Assina(String),
+    Solta(String),
+    /// Nada a fazer; olhar de novo depois disso (None: so com um aviso).
+    Espera(Option<Duration>),
+}
+
+/// A presenca dos ramais da agenda que estao na tela (04/12): a filial
+/// escolhida em Ramais, alem dos favoritos e recentes, que tem assinatura
+/// propria. So decide; quem assina e solta e o telefone, um passo por vez.
+#[derive(Debug, Default)]
+pub struct Presencas {
+    /// O que a tela mostra, na ordem dela (vazio: Ramais fechado).
+    pedidos: Vec<String>,
+    /// Assinados por causa da agenda.
+    assinados: HashSet<String>,
+    /// O PBX recusou ou encerrou (sem hint): nao se pede de novo.
+    recusados: HashSet<String>,
+    /// Quando cada assinado saiu da tela.
+    saiu_em: HashMap<String, Instant>,
+}
+
+impl Presencas {
+    /// A tela agora mostra `ramais` (so os que se assinam, ate o maximo).
+    pub fn pede(&mut self, ramais: Vec<String>, agora: Instant) {
+        let mut vistos = HashSet::new();
+        self.pedidos = ramais
+            .into_iter()
+            .filter(|r| vistos.insert(r.clone()))
+            .take(PRESENCA_MAXIMO)
+            .collect();
+        for r in &self.assinados {
+            if self.pedidos.contains(r) {
+                self.saiu_em.remove(r);
+            } else {
+                self.saiu_em.entry(r.clone()).or_insert(agora);
+            }
+        }
+    }
+
+    /// O proximo passo. `base`: o que ja esta assinado pelos favoritos e
+    /// recentes, que nao se assina de novo nem se solta daqui.
+    pub fn passo(&mut self, base: &HashSet<String>, agora: Instant) -> Passo {
+        // Primeiro o que falta, na ordem da tela (o topo da lista antes).
+        let falta = self.pedidos.iter().find(|r| {
+            !self.assinados.contains(*r) && !self.recusados.contains(*r) && !base.contains(*r)
+        });
+        if let Some(r) = falta {
+            return Passo::Assina(r.clone());
+        }
+        // Depois quem saiu da tela ha mais que o prazo.
+        let vencido = self
+            .saiu_em
+            .iter()
+            .find(|(_, t)| agora.saturating_duration_since(**t) >= PRESENCA_SOLTA)
+            .map(|(r, _)| r.clone());
+        if let Some(r) = vencido {
+            self.saiu_em.remove(&r);
+            self.assinados.remove(&r);
+            // Os favoritos e recentes passaram a usar a mesma assinatura: fica.
+            if !base.contains(&r) {
+                return Passo::Solta(r);
+            }
+            return self.passo(base, agora);
+        }
+        Passo::Espera(
+            self.saiu_em
+                .values()
+                .map(|t| PRESENCA_SOLTA.saturating_sub(agora.saturating_duration_since(*t)))
+                .min(),
+        )
+    }
+
+    /// O resultado de um `Assina`.
+    pub fn assinou(&mut self, ramal: String, aceita: bool, agora: Instant) {
+        if !aceita {
+            self.recusados.insert(ramal);
+            return;
+        }
+        // A tela pode ter mudado enquanto assinava.
+        if !self.pedidos.contains(&ramal) {
+            self.saiu_em.insert(ramal.clone(), agora);
+        }
+        self.assinados.insert(ramal);
+    }
+
+    /// Assinado pela agenda: os favoritos e recentes usam a mesma assinatura.
+    pub fn tem(&self, ramal: &str) -> bool {
+        self.assinados.contains(ramal)
+    }
+
+    /// O PBX encerrou a assinatura: nao se pede de novo.
+    pub fn encerrada(&mut self, ramal: &str) {
+        if self.assinados.remove(ramal) {
+            self.saiu_em.remove(ramal);
+            self.recusados.insert(ramal.to_string());
+        }
+    }
+
+    /// A conta subiu de novo (outro `Ua`): as assinaturas se foram com o velho.
+    pub fn zera(&mut self) {
+        let pedidos = std::mem::take(&mut self.pedidos);
+        *self = Self {
+            pedidos,
+            ..Self::default()
+        };
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -611,5 +734,81 @@ mod testes {
         let errado = Agenda::com_cache(Some("servidor/ramais".into()), None);
         assert!(errado.atualiza_com(|_| unreachable!()).is_err());
         assert!(errado.vista().configurada && errado.vista().erro.is_some());
+    }
+
+    fn r(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn presenca_assina_na_ordem_da_tela_sem_repetir_a_base() {
+        let t0 = Instant::now();
+        let base: HashSet<String> = r(&["1002"]).into_iter().collect();
+        let mut p = Presencas::default();
+        assert_eq!(p.passo(&base, t0), Passo::Espera(None));
+        p.pede(r(&["1001", "1002", "1003", "1001"]), t0);
+        assert_eq!(p.passo(&base, t0), Passo::Assina("1001".into()));
+        p.assinou("1001".into(), true, t0);
+        // O 1002 ja e dos favoritos; o 1003 o PBX recusa (sem hint) e nao volta.
+        assert_eq!(p.passo(&base, t0), Passo::Assina("1003".into()));
+        p.assinou("1003".into(), false, t0);
+        assert_eq!(p.passo(&base, t0), Passo::Espera(None));
+        assert!(p.tem("1001") && !p.tem("1002") && !p.tem("1003"));
+    }
+
+    #[test]
+    fn presenca_solta_um_minuto_depois_de_sair_da_tela() {
+        let t0 = Instant::now();
+        let base = HashSet::new();
+        let mut p = Presencas::default();
+        p.pede(r(&["1001", "1002"]), t0);
+        for ramal in ["1001", "1002"] {
+            assert_eq!(p.passo(&base, t0), Passo::Assina(ramal.into()));
+            p.assinou(ramal.into(), true, t0);
+        }
+        // Saiu de Ramais: espera o prazo antes de soltar.
+        p.pede(Vec::new(), t0);
+        assert_eq!(p.passo(&base, t0), Passo::Espera(Some(PRESENCA_SOLTA)));
+        // Voltou antes do prazo: o 1001 fica; o 1002 continua saindo.
+        let t1 = t0 + Duration::from_secs(30);
+        p.pede(r(&["1001"]), t1);
+        let t2 = t0 + PRESENCA_SOLTA;
+        assert_eq!(p.passo(&base, t2), Passo::Solta("1002".into()));
+        assert_eq!(p.passo(&base, t2), Passo::Espera(None));
+        assert!(p.tem("1001") && !p.tem("1002"));
+    }
+
+    #[test]
+    fn presenca_nao_solta_o_que_a_base_passou_a_usar_e_zera_com_outro_ua() {
+        let t0 = Instant::now();
+        let mut p = Presencas::default();
+        p.pede(r(&["1001"]), t0);
+        assert_eq!(p.passo(&HashSet::new(), t0), Passo::Assina("1001".into()));
+        p.assinou("1001".into(), true, t0);
+        p.pede(Vec::new(), t0);
+        // O 1001 virou favorito, usando a assinatura da agenda: nao se solta.
+        let base: HashSet<String> = r(&["1001"]).into_iter().collect();
+        assert_eq!(p.passo(&base, t0 + PRESENCA_SOLTA), Passo::Espera(None));
+        // A tela mudou no meio da assinatura: o que chegou depois ja sai contando o prazo.
+        p.pede(r(&["1005"]), t0);
+        assert_eq!(p.passo(&HashSet::new(), t0), Passo::Assina("1005".into()));
+        p.pede(Vec::new(), t0);
+        p.assinou("1005".into(), true, t0);
+        assert_eq!(
+            p.passo(&HashSet::new(), t0),
+            Passo::Espera(Some(PRESENCA_SOLTA))
+        );
+        // O PBX encerrou: nao volta. Outro Ua: tudo de novo, com o que a tela pede.
+        p.pede(r(&["1005", "1006"]), t0);
+        p.encerrada("1005");
+        assert_eq!(p.passo(&HashSet::new(), t0), Passo::Assina("1006".into()));
+        p.zera();
+        assert_eq!(p.passo(&HashSet::new(), t0), Passo::Assina("1005".into()));
+        // Mais que o maximo: so os primeiros.
+        let muitos: Vec<String> = (0..PRESENCA_MAXIMO + 10)
+            .map(|i| (10_000 + i).to_string())
+            .collect();
+        p.pede(muitos, t0);
+        assert_eq!(p.pedidos.len(), PRESENCA_MAXIMO);
     }
 }

@@ -82,6 +82,11 @@ pub struct Telefone {
     tons: Mutex<Tons>,
     /// A agenda de ramais (so leitura), lida do endereco das preferencias.
     agenda: crate::agenda::Agenda,
+    /// A presenca dos ramais da agenda que estao na tela, o `Ua` em que foram
+    /// assinados e o aviso para o vigia dela (`vigia_presenca_da_agenda`).
+    presencas_agenda: Mutex<crate::agenda::Presencas>,
+    ua_da_agenda: Mutex<Option<std::sync::Weak<Ua>>>,
+    acorda_presenca: tokio::sync::Notify,
     /// O teste do microfone (Ajustes) esta rodando.
     testando: std::sync::atomic::AtomicBool,
     /// O que a ligacao pausou (musica, video), para retomar ao desligar.
@@ -448,6 +453,9 @@ impl Telefone {
             tocador: Mutex::new(None),
             tons: Mutex::new(Tons::default()),
             agenda,
+            presencas_agenda: Mutex::new(crate::agenda::Presencas::default()),
+            ua_da_agenda: Mutex::new(None),
+            acorda_presenca: tokio::sync::Notify::new(),
             testando: std::sync::atomic::AtomicBool::new(false),
             musica: Musica::default(),
             gravacoes: Gravacoes::abre().map_err(|e| warn!("gravacoes: {e}")).ok(),
@@ -582,8 +590,95 @@ impl Telefone {
             {
                 l.assinadas.insert(ramal.clone());
             }
+            // A agenda ja assinou: a mesma assinatura serve (e ela nao solta
+            // o que os favoritos e recentes usam).
+            if trava(&self.presencas_agenda).tem(&ramal) {
+                continue;
+            }
             if let Err(e) = ua.assina_presenca(&ramal).await {
                 debug!(%ramal, "presenca: {e}");
+            }
+        }
+    }
+
+    /// A tela mostra estes ramais da agenda (a filial em Ramais; nenhum: saiu
+    /// de la ou escondeu a janela).
+    pub fn ve_ramais(&self, ramais: Vec<String>) {
+        // O proprio ramal o motor ja assina (assina_propria).
+        let meus: HashSet<String> = trava(&self.linhas)
+            .iter()
+            .map(|l| l.conta.usuario.clone())
+            .collect();
+        let ramais = ramais
+            .into_iter()
+            .filter(|r| e_ramal(r) && !meus.contains(r))
+            .collect();
+        trava(&self.presencas_agenda).pede(ramais, Instant::now());
+        self.acorda_presenca.notify_one();
+    }
+
+    /// Assina e solta a presenca da agenda, um passo por vez e espacado
+    /// (`agenda::Presencas` decide), na conta principal registrada.
+    async fn vigia_presenca_da_agenda(self: Arc<Self>) {
+        use crate::agenda::{PRESENCA_ESPACO, Passo};
+        loop {
+            let (ua, base) = {
+                let linhas = trava(&self.linhas);
+                linhas
+                    .iter()
+                    .find(|l| l.conta.principal && l.registro == EstadoRegistro::Registrado)
+                    .or_else(|| {
+                        linhas
+                            .iter()
+                            .find(|l| l.registro == EstadoRegistro::Registrado)
+                    })
+                    .map_or((None, HashSet::new()), |l| {
+                        (l.ua.clone(), l.assinadas.clone())
+                    })
+            };
+            let passo = match &ua {
+                Some(ua) => {
+                    // Outro Ua (a conta subiu de novo, ou a principal mudou): de novo.
+                    let mut era = trava(&self.ua_da_agenda);
+                    let mesmo = era
+                        .as_ref()
+                        .and_then(std::sync::Weak::upgrade)
+                        .is_some_and(|u| Arc::ptr_eq(&u, ua));
+                    if !mesmo {
+                        trava(&self.presencas_agenda).zera();
+                        *era = Some(Arc::downgrade(ua));
+                    }
+                    drop(era);
+                    trava(&self.presencas_agenda).passo(&base, Instant::now())
+                }
+                None => Passo::Espera(None),
+            };
+            match (passo, ua) {
+                (Passo::Assina(ramal), Some(ua)) => {
+                    let r = ua.assina_presenca(&ramal).await;
+                    if let Err(e) = &r {
+                        debug!(%ramal, "presenca da agenda: {e}");
+                    }
+                    trava(&self.presencas_agenda).assinou(ramal, r.is_ok(), Instant::now());
+                    tokio::time::sleep(PRESENCA_ESPACO).await;
+                }
+                (Passo::Solta(ramal), Some(ua)) => {
+                    if let Err(e) = ua.cancela_presenca(&ramal).await {
+                        debug!(%ramal, "soltar a presenca da agenda: {e}");
+                    }
+                    tokio::time::sleep(PRESENCA_ESPACO).await;
+                }
+                (Passo::Espera(prazo), _) => {
+                    let aviso = self.acorda_presenca.notified();
+                    match prazo {
+                        Some(d) => {
+                            let _ = tokio::time::timeout(d, aviso).await;
+                        }
+                        None => aviso.await,
+                    }
+                }
+                // Assina ou Solta sem Ua nao acontece (sem Ua, o passo e Espera).
+                (_, None) => self.acorda_presenca.notified().await,
             }
         }
     }
@@ -806,6 +901,8 @@ impl Telefone {
         tauri::async_runtime::spawn(async move { tel.vigia_gravacoes().await });
         let tel = Arc::clone(self);
         tauri::async_runtime::spawn(async move { tel.vigia_agenda().await });
+        let tel = Arc::clone(self);
+        tauri::async_runtime::spawn(async move { tel.vigia_presenca_da_agenda().await });
         let contas = match self.guarda.contas() {
             Ok(c) => c,
             Err(e) => {
@@ -980,6 +1077,8 @@ impl Telefone {
                 if let Some(l) = trava(&self.linhas).iter_mut().find(|l| l.conta.id() == id) {
                     l.ua = Some(Arc::clone(&ua));
                     l.assinadas.clear();
+                    // As da agenda tambem se foram com o Ua velho.
+                    trava(&self.presencas_agenda).zera();
                 }
                 let estado = if registra {
                     EstadoRegistro::Iniciando
@@ -1149,6 +1248,7 @@ impl Telefone {
                     // A cada registro (e renovacao): so assina quem falta.
                     let tel = Arc::clone(&self);
                     tauri::async_runtime::spawn(tel.assina_presencas(conta.clone(), None));
+                    self.acorda_presenca.notify_one();
                 }
                 Evento::Registro(Registro::Falhou { codigo, motivo }) => {
                     // 408: o REGISTER ficou sem resposta (o rsipstack responde
@@ -1332,6 +1432,7 @@ impl Telefone {
                     {
                         l.assinadas.remove(&ramal);
                     }
+                    trava(&self.presencas_agenda).encerrada(&ramal);
                     trava(&self.presencas).insert(ramal.clone(), Presenca::Desconhecida);
                     self.avisa(Aviso::Presenca {
                         ramal,

@@ -792,3 +792,48 @@ async fn o_pbx_da_o_ramal_como_offline_e_a_conta_registra_de_novo() {
         assert!(!matches!(e, Evento::Presenca { .. }), "{e:?}");
     }
 }
+
+#[tokio::test]
+async fn soltar_a_presenca_manda_expires_zero_na_mesma_assinatura() {
+    // A agenda (04/12) assina a filial na tela e solta quem sai dela: o
+    // SUBSCRIBE com Expires 0 vai na mesma Call-ID, e a assinatura sai do mapa
+    // (a renovacao para).
+    let pbx = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let do_pbx = pbx.local_addr().unwrap();
+    let mut conta = Conta::nova("1001", "127.0.0.1");
+    conta.porta = do_pbx.port();
+    let opcoes = Opcoes {
+        porta_sip: 0,
+        registrar: false,
+        sonda: None,
+    };
+    let (ua, _r) = Ua::inicia(conta, "senha".into(), opcoes).await.unwrap();
+
+    let assina = tokio::spawn({
+        let ua = Arc::clone(&ua);
+        async move { ua.assina_presenca("1002").await }
+    });
+    let (subscribe, de) = pedido(&pbx, "SUBSCRIBE").await;
+    assert!(subscribe.starts_with("SUBSCRIBE sip:1002@"), "{subscribe}");
+    pbx.send_to(ok_para(&subscribe, "Expires: 600\r\n").as_bytes(), de)
+        .await
+        .unwrap();
+    assina.await.unwrap().unwrap();
+
+    let solta = tokio::spawn({
+        let ua = Arc::clone(&ua);
+        async move { ua.cancela_presenca("1002").await }
+    });
+    let (fim, de) = pedido(&pbx, "SUBSCRIBE").await;
+    assert_eq!(cabecalho(&fim, "Call-ID"), cabecalho(&subscribe, "Call-ID"));
+    assert_eq!(cabecalho(&fim, "Expires"), "0");
+    assert_ne!(cabecalho(&fim, "CSeq"), cabecalho(&subscribe, "CSeq"));
+    pbx.send_to(ok_para(&fim, "Expires: 0\r\n").as_bytes(), de)
+        .await
+        .unwrap();
+    solta.await.unwrap().unwrap();
+    // Soltar de novo nao manda nada: ja saiu.
+    ua.cancela_presenca("1002").await.unwrap();
+    let mais = tokio::time::timeout(Duration::from_millis(500), pedido(&pbx, "SUBSCRIBE")).await;
+    assert!(mais.is_err(), "mandou outro SUBSCRIBE depois de soltar");
+}

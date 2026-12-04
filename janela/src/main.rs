@@ -140,6 +140,13 @@ async fn ouve_toque(t: Tel<'_>, toque: String) -> Result<(), String> {
     t.ouve_toque(toque).await
 }
 
+/// A tela mostra estes ramais da agenda (a filial em Ramais; nenhum: saiu de
+/// la): o telefone assina a presenca deles e solta a de quem saiu.
+#[tauri::command]
+fn ve_ramais(t: Tel<'_>, ramais: Vec<String>) {
+    t.ve_ramais(ramais);
+}
+
 #[tauri::command]
 async fn ouve_tom(t: Tel<'_>, tom: String) -> Result<(), String> {
     t.ouve_tom(tom).await
@@ -741,6 +748,10 @@ fn main() -> std::process::ExitCode {
             if let WindowEvent::CloseRequested { api, .. } = ev {
                 api.prevent_close();
                 let _ = w.hide();
+                // Escondida, a presenca da agenda sai (um minuto depois).
+                if let Some(t) = w.app_handle().try_state::<Arc<Telefone>>() {
+                    t.ve_ramais(Vec::new());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -762,6 +773,7 @@ fn main() -> std::process::ExitCode {
             conferencia,
             ouve_toque,
             ouve_tom,
+            ve_ramais,
             muda_flavor,
             salva_agenda,
             atualiza_agenda,

@@ -448,14 +448,68 @@ async fn executa(args: Args) -> Result<(), String> {
             } else {
                 ramais
             };
+            // Espacadas, como o app assina a agenda; o ramal recusado (sem hint
+            // no PBX) nao para as outras. No fim, quantas o PBX aceitou e o
+            // ultimo estado de cada uma.
+            let comeco = Instant::now();
+            let mut recusadas = Vec::new();
             for ramal in &ramais {
-                ua.assina_presenca(ramal).await.map_err(|e| e.to_string())?;
-                println!("{} assinando a presenca de {ramal}", hora());
+                match ua.assina_presenca(ramal).await {
+                    Ok(()) => println!("{} assinando a presenca de {ramal}", hora()),
+                    Err(e) => {
+                        println!("{} {ramal}: recusada ({e})", hora());
+                        recusadas.push(ramal.clone());
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
+            let aceitas = ramais.len() - recusadas.len();
+            println!(
+                "{} {aceitas} aceitas e {} recusadas em {:.1} s",
+                hora(),
+                recusadas.len(),
+                comeco.elapsed().as_secs_f32()
+            );
+            let mut estados: HashMap<String, String> = HashMap::new();
+            let mut avisos = 0u32;
             let limite = Instant::now() + Duration::from_secs(segundos);
             while let Some(e) = proximo(&mut eventos, limite).await {
+                if let Evento::Presenca { ramal, presenca } = &e {
+                    avisos += 1;
+                    estados.insert(ramal.clone(), presenca.texto().to_string());
+                }
                 mostra(&e);
             }
+            let mut contagem: HashMap<&str, u32> = HashMap::new();
+            for estado in estados.values() {
+                *contagem.entry(estado.as_str()).or_default() += 1;
+            }
+            println!(
+                "{} {avisos} avisos de presenca; {} ramais com estado: {contagem:?}",
+                hora(),
+                estados.len()
+            );
+            // Solta uma a uma, como a agenda solta quem sai da tela.
+            let (mut soltas, mut falhas) = (0u32, 0u32);
+            for ramal in ramais.iter().filter(|r| !recusadas.contains(r)) {
+                match ua.cancela_presenca(ramal).await {
+                    Ok(()) => soltas += 1,
+                    Err(e) => {
+                        falhas += 1;
+                        println!("{} {ramal}: nao soltou ({e})", hora());
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            println!("{} {soltas} soltas e {falhas} que falharam", hora());
+            let depois = Instant::now() + Duration::from_secs(10);
+            let mut tarde = 0u32;
+            while let Some(e) = proximo(&mut eventos, depois).await {
+                if matches!(e, Evento::Presenca { .. }) {
+                    tarde += 1;
+                }
+            }
+            println!("{} {tarde} avisos depois de soltar", hora());
             Ok(())
         }
         Comando::Liga {

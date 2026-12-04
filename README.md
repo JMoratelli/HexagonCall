@@ -91,6 +91,7 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Ligação chegando na notificação do sistema (Atender, Recusar), sons, aviso de microfone sem som | na janela |
 | Tons da ligação (chamando, ocupado, fim, chamada em espera), modernos ou clássicos (425 Hz, os do telefone brasileiro), tocados no alto-falante da voz | na janela; medidos gravando uma saída virtual |
 | Agenda de ramais lida de um endereço (JSON em grupos ou plano), só leitura: busca geral, filtro por grupo (a filial), o nome da agenda em quem liga e no discador | na janela, com um portal de ramais de verdade (8 grupos, 423 ramais) |
+| Presença na agenda: a filial na tela é assinada aos poucos e solta um minuto depois de sair da tela (até 250 ramais) | assinar e soltar uma filial de 196 ok no PBX (pela bancada) |
 | Tons do teclado na ligação (DTMF, RFC 4733) e transferência (REFER) | nos testes locais |
 | Duas ligações: a chamada em espera (a que chega no meio de uma toca discreta, e atender põe a atual em espera), "Falar antes" no Transferir (a consulta), Alternar e a transferência com consulta (REFER com Replaces, RFC 5589) | a consulta e a transferência com consulta ok no PBX (pela bancada); a chamada em espera depende de o PBX liberar duas ligações por ramal |
 | Conferência a três misturada no próprio app, sem sala no PBX: o microfone vai para as duas, cada uma ouve a outra, e o Mudo cala só o microfone; tirar um, ou sair e deixar os dois | na janela, com um PBX falso (os tons de cada lado chegam ao outro); no PBX, pela bancada |

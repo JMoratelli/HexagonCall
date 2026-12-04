@@ -407,6 +407,20 @@ dele: a próxima versão só sai com tudo pronto.
   - Enter com a busca vazia em Ramais não liga mais para o primeiro da agenda.
   - Ficou como estava: o nome (do From ou da agenda) vai sem escapar no corpo do aviso de perdida do Linux (o Plasma
     lê marcação); e uma agenda enorme sem o meu ramal desenha tudo em "Todos" (com 423, 13 ms).
+- **1.5.0 publicada em 04/12** (tons, agenda, flavor pela tela). A URL da agenda da empresa está só no modelo privado
+  do LinuxMachines; o instalador do Windows é público e fica sem ela (decisão dele).
+- **Presença na agenda** (pedido dele, 04/12, para a 1.5.1, depois de perguntar se pesaria): o app assina a presença
+  dos ramais da filial que está na tela em Ramais (no "Todos", os primeiros 250), espaçadas de 50 ms, e solta um
+  minuto depois que saem da tela (outra filial, outra aba, a janela na bandeja). A decisão é pura e testada
+  (`agenda::Presencas`); quem assina e solta é o vigia do telefone, um passo por vez, na conta principal registrada,
+  e tudo recomeça quando a conta sobe de novo. A assinatura dos favoritos e recentes reaproveita a da agenda (e a
+  agenda não solta o que eles usam); o próprio ramal fica de fora (o motor já assina). Ramal que o PBX recusa (404,
+  sem hint) não se pede de novo. Na tela, os avisos de presença redesenham a lista juntos (uma rajada de 190 virou um
+  redesenho). Conferido na bancada contra o PBX com a maior filial inteira (196 ramais): 182 aceitas e 14 recusadas (404) em
+  31,7 s com 100 ms entre elas; no minuto seguinte, só 8 mudanças além dos estados iniciais; soltar uma a uma
+  (`cancela_presenca`, usado pela primeira vez): 182 soltas, nenhuma falha e nenhum aviso depois. O peso no PBX passa
+  a acompanhar a filial que cada um olha, não a empresa inteira vezes as máquinas. Falta ver no app de verdade, com a
+  conta registrada.
 
 ## Backlog do Windows
 

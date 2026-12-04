@@ -83,9 +83,12 @@
     viu_perdidas: () => null,
     salva_agenda: a => { estado.agenda = a.url ? { ...agenda, atualizada: agora() } : { configurada: false, grupos: [], atualizada: null, erro: null }; return estado.agenda },
     atualiza_agenda: () => { estado.agenda = { ...estado.agenda, atualizada: agora() }; return estado.agenda },
-    muda_flavor: a => { estado.preferencias.flavor = a.flavor; return null }
+    muda_flavor: a => { estado.preferencias.flavor = a.flavor; return null },
+    // A presenca da agenda: guarda cada pedido, para a conferencia da tela.
+    ve_ramais: a => { pedidosPresenca.push(a.ramais); return null }
   }
-  window.__falso = { estado, avisa, conta, NOMES }
+  const pedidosPresenca = []
+  window.__falso = { estado, avisa, conta, NOMES, pedidosPresenca }
   window.__TAURI__ = {
     core: { invoke: async (cmd, args) => { const f = respostas[cmd]; if (!f) return null; const r = f(args || {}); return r == null ? r : JSON.parse(JSON.stringify(r)) } },
     event: { listen: async (nome, f) => { (ouvintes[nome] = ouvintes[nome] || []).push(f); return () => {} } },

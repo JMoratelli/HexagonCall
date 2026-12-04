@@ -672,11 +672,29 @@ function filtroHTML () {
   return '<button type="button" class="chip filtro" data-act="filtro-agenda" data-pop aria-haspopup="dialog" aria-expanded="false" title="Mostrar na agenda">' +
     '<span>' + esc(f === '*' ? 'Todos' : nomeGrupo(f)) + '</span>' + ic('caret', 'ic caret') + '</button>'
 }
+// A presenca da agenda (04/12): o telefone assina os ramais da filial na tela (no "Todos", os primeiros) e solta
+// um minuto depois que saem dela. A busca nao muda o pedido: vale a filial escolhida.
+let presencaPedida = null
+function pedePresenca () {
+  const ramais = []
+  if (state.view === 'ramais' && !document.hidden && state.agendaLista.length) {
+    const f = filtroAgenda()
+    for (const g of state.agenda.grupos) if (f === '*' || g.nome === f) for (const c of g.itens) ramais.push(c.numero)
+  }
+  const chave = ramais.join(',')
+  if (chave === presencaPedida) return
+  presencaPedida = chave
+  invoke('ve_ramais', { ramais }).catch(() => {})
+}
+// Escondida (a bandeja), o telefone ja soltou; ao voltar, pede de novo.
+document.addEventListener('visibilitychange', pedePresenca)
+window.addEventListener('focus', () => { presencaPedida = null; pedePresenca() })
 function renderRamais () {
   $('#content').innerHTML = '<div class="tools"><label class="search">' + ic('search') + '<input id="rq" type="search" placeholder="Buscar nome, setor ou ramal" autocomplete="off" aria-label="Buscar nome, setor ou ramal" value="' + esc(state.rq) + '"></label>' + filtroHTML() + '</div>' +
     '<div class="dlist" id="dlist"></div>' +
     '<p class="rodape muted" id="ramais-rodape">' + agendaRodape() + '</p>'
   renderDlist()
+  pedePresenca()
   if (finePointer()) { const i = $('#rq'); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; i.setSelectionRange(n, n) } }
 }
 // Presenca (o PBX diz pela assinatura de cada ramal) e o nome dado aqui (o lapis; Enter salva, Esc cancela).
@@ -1089,6 +1107,7 @@ const SONS = {
   mensagem: () => { nota(987.77, 0, 0.14, 0.035); nota(1318.5, 0.08, 0.22, 0.03) }
 }
 
+let redesenhoPresenca = null
 /** A agenda nova (lida de novo, ou o endereco mudou): os nomes e as telas que a mostram. */
 function mudouAgenda (agenda) {
   state.agenda = agenda; indexaAgenda()
@@ -1115,7 +1134,10 @@ function recebe (a) {
   switch (a.tipo) {
     case 'presenca':
       state.presencas[a.ramal] = a.estado
-      if (state.view === 'ramais' && !state.editaNome) renderDlist()
+      // Juntas: a filial chega aos poucos (uma a cada ~150 ms), e cada uma redesenharia a lista inteira.
+      if (state.view === 'ramais' && !state.editaNome && !redesenhoPresenca) {
+        redesenhoPresenca = setTimeout(() => { redesenhoPresenca = null; if (state.view === 'ramais' && !state.editaNome) renderDlist() }, 250)
+      }
       break
     case 'abre-conversa': state.open = a.ramal; go('conversas'); { const t = $('#msg-in'); if (t) t.focus() } break
     // As perdidas que ninguem viu (o ponto da bandeja): o telefone conta e zera quando Chamadas aparece em foco.
@@ -1330,6 +1352,7 @@ function go (v) {
   state.view = VIEWS.includes(v) ? v : 'chamadas'
   state.sel = null; state.editaNome = null
   closePop()
+  if (state.view !== 'ramais') pedePresenca()
   if (state.view === 'ajustes' && !state.devices) carregaDispositivos()
   if (state.view === 'ajustes') carregaGravacoes()
   if (state.view === 'ajustes' && state.autostart == null) invoke('abrir_com_o_sistema', { sim: null }).then(v => { state.autostart = v; if (state.view === 'ajustes') renderView() }).catch(() => {})

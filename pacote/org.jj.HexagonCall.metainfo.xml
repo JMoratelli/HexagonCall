@@ -81,6 +81,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.0" date="2026-12-16">
+      <description>
+        <p>Call volume from 50% to 300% in the audio settings, for quiet headsets: above 100%, a limiter keeps loud voices from clipping, and changes apply right away, even during a call.</p>
+      </description>
+    </release>
     <release version="1.5.1" date="2026-12-04">
       <description>
         <p>Presence in the directory: the extensions of the group on screen show whether they are free, on a call, ringing or offline, subscribed a few at a time and released after leaving the screen.</p>

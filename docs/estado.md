@@ -462,6 +462,17 @@ dele: a próxima versão só sai com tudo pronto.
     "%". O pico que cai no silêncio longo zera antes de virar subnormal.
   - Ficou como está: arrastar o controle e, em menos de 400 ms, atender ou montar a conferência volta o volume ao
     gravado até a tela gravar (logo depois, sozinho).
+- **1.6.0 publicada em 16/12** (o volume da voz).
+- **O `dependencias` do CI falhava desde 04/12** (1.5.0 e 1.5.1): versões retiradas do registro (`sha2` 0.11.2,
+  `pin-project-lite` 0.2.18; em 16/12 também `serde` 1.0.229) e, em 16/12, três avisos do `serde_json` 1.0.154
+  (RUSTSEC-2026-0649 e 0650; o de mais peso estoura a pilha com um JSON montado, e a agenda vem por http). Atualizados
+  só esses (`serde_json` 1.0.157, `serde` 1.0.230, `sha2` 0.11.3, `pin-project-lite` 0.2.19) na **1.6.1** (16/12, a
+  pedido dele).
+- **AppImageHub**: o PR AppImage/appimage.github.io#12802 foi aceito pelo robô em 29/11 (teste ok e o rótulo
+  `screenshot-ok`); a página é https://appimage.github.io/Hexagon_Call/. Mas entrou **sem categoria** (`"categories":
+  [null]` no feed.json): o `code/worker.sh` deles confere o `.desktop` com `dir -C -w 1 ... | grep -m1 '.desktop'`, e o
+  `dir` escapa o espaço de `Hexagon Call.desktop` (o nome que o Tauri dá, pelo `productName`); o `[ -f ]` falha e o
+  bloco `desktop:` (de onde saem as categorias) fica de fora da página.
 
 ## Backlog do Windows
 

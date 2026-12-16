@@ -81,6 +81,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.1" date="2026-12-16">
+      <description>
+        <p>Updated libraries: serde_json 1.0.157 fixes three security advisories in JSON parsing (such as the extension directory), and the serde, sha2 and pin-project-lite versions withdrawn from the registry were replaced.</p>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-16">
       <description>
         <p>Call volume from 50% to 300% in the audio settings, for quiet headsets: above 100%, a limiter keeps loud voices from clipping, and changes apply right away, even during a call.</p>

@@ -85,6 +85,7 @@ O núcleo foi testado contra um PBX de verdade (Asterisk 13 com chan_sip), e a j
 | Sinal de vida (CRLF a cada 20 s) para o firewall não barrar os avisos do PBX | ok |
 | Excluir do histórico (selecionar vários, com as gravações), nome dado ao ramal, presença em Ramais, favoritos no topo de Ramais (a estrela), aviso de mensagem nova | na janela (o aviso de mensagem só no Linux por ora) |
 | Cancelamento de eco (AEC3 do WebRTC em Rust, o `sonora`), redução de ruído do microfone e voz mais nítida (RNNoise) no que chega | nos testes locais, com eco sintético; falta uma ligação de verdade com caixa de som |
+| Volume da voz de 50% a 300%, para headset baixo: acima de 100%, um limitador segura os picos (a voz alta não estoura); vale na hora, também no meio da ligação | nos testes locais; medido gravando uma saída virtual |
 | Sonda do PBX (OPTIONS a cada 30 s, como o qualify do Asterisk): o tempo de resposta na tela e, sem resposta, a conta sobe de novo sozinha | nos testes locais e na janela, com um PBX falso que cai e volta |
 | Várias contas no mesmo aparelho | na janela: cada conta é um `Ua` com porta própria |
 | Janela: cadastro de conta, discar, atender, mudo, espera, mensagens, últimas chamadas, bandeja, moldura própria | em uso no PBX |
@@ -161,7 +162,7 @@ chaveiro, para `senhas.toml`, que só o próprio usuário lê. "Sair", no menu d
 
 Para quem administra muitos computadores (um callcenter, por exemplo), o `preferencias.toml` tem a chave
 `ocultaConfig`, que só muda no arquivo. Com `ocultaConfig = 1`, a tela esconde Contas, Agenda, Toques e sons e Janela, e em
-Áudio mostra só o primeiro bloco (microfone, alto-falante, pausar música). O resto vem dos arquivos, e a tela não muda.
+Áudio mostra só o primeiro bloco (microfone, alto-falante, volume da voz, pausar música). O resto vem dos arquivos, e a tela não muda.
 Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-call`):
 
 - `contas.toml`: um `[[conta]]` por ramal, com `usuario`, `dominio` e, se quiser, `nome` e `porta`. Sem ele, a
@@ -180,9 +181,11 @@ Na pasta do usuário (`~/.config/hexagon-call`; no Windows, `%APPDATA%\hexagon-c
   tira o "Não perturbe" do botão de status (vale com ou sem `ocultaConfig`). O toque sai no alto-falante da voz; em
   todos com `toqueEmTodos = 1`, ou num só com `altoFalanteToque = "<id>"` (o id muda de computador para computador:
   melhor escolher na tela). `atenderSozinho = "quando-pedir"` (ou `"sempre"`, com `atenderDepois = 3` segundos) liga
-  o atender sozinho; o padrão é `"nunca"`. `idioma = "pt"` ou `"en"` fixa o idioma da tela; sem ele, vale o do
-  sistema. `agenda = "http://..."` é o endereço da agenda (abaixo). `flavor = "mcalls"` liga o M Calls; sem
-  `ocultaConfig`, ele também se troca em Ajustes → Aparência, e `permitirFlavor = 0` tira essa troca da tela.
+  o atender sozinho; o padrão é `"nunca"`. `volumeVoz = 150` é o volume da voz na ligação, de 50 a 300 (o padrão é
+  100; um valor fora disso vale 100); com `ocultaConfig`, quem usa ainda muda pela tela. `idioma = "pt"` ou `"en"`
+  fixa o idioma da tela; sem ele, vale o do sistema. `agenda = "http://..."` é o endereço da agenda (abaixo).
+  `flavor = "mcalls"` liga o M Calls; sem `ocultaConfig`, ele também se troca em Ajustes → Aparência, e
+  `permitirFlavor = 0` tira essa troca da tela.
 
 Todos podem ser gravados em UTF-8 ou em UTF-16 (o `Out-File` do PowerShell). Ao abrir, o app acrescenta no fim do
 `preferencias.toml` as chaves que faltam, no valor padrão (`ocultaConfig = 0`), para mostrar o que dá para mudar; só

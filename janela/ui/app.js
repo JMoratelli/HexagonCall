@@ -829,7 +829,7 @@ function secContas () {
   return html
 }
 function secAudio () {
-  const p = state.prefs, devs = state.devices
+  const p = state.prefs, devs = state.devices, volVoz = p.volumeVoz == null ? 100 : p.volumeVoz
   const nomeDev = (lista, id) => { const d = id && (lista || []).find(x => x.id === id); return d ? d.nome : 'Padrão do sistema' }
   const pick = (k, titulo, lista) => '<button type="button" class="chip" data-act="pick" data-k="' + k + '" data-pop aria-haspopup="dialog" aria-expanded="false" title="' + titulo + '"><span>' + esc(nomeDev(lista, p[k])) + '</span>' + ic('caret', 'ic caret') + '</button>'
   const t = state.testeMic
@@ -842,6 +842,8 @@ function secAudio () {
       item('Testar o microfone', 'Fale alguma coisa: a barra mostra o que ele capta, por 10 segundos.', teste) +
       '<div id="teste-aviso"></div>' +
       item('Voz da ligação', 'Onde se ouve quem está do outro lado.', pick('altoFalante', 'Voz da ligação', devs && devs.altoFalantes)) +
+      // O reforco (16/12, headset baixo): de 50% a 300%, com o limitador do som::reforco; vale na hora, tambem na ligacao.
+      item('Volume da voz', 'Acima de 100%, reforça a voz para headset baixo, sem estourar. Vale na hora, até durante a ligação.', '<input id="vol-voz" type="range" min="50" max="300" step="5" value="' + volVoz + '" aria-label="Volume da voz" aria-valuetext="' + volVoz + '%"><span class="tab muted" id="vol-voz-v">' + volVoz + '%</span>') +
       item('Pausar música e vídeo', 'Ao atender, pausa o que estiver tocando; ao desligar, volta a tocar só o que foi pausado.', sw('pausarMusica', p.pausarMusica !== false, 'Pausar música e vídeo durante a ligação')))
   if (state.erroPrefs) return inicio + '<div class="erro" role="alert">O arquivo de preferências tem um erro, e nada do que se muda aqui fica gravado até ele ser corrigido ou apagado:<pre class="mono">' + esc(state.erroPrefs) + '</pre></div>'
   if (oculta()) return inicio + '<p class="muted nota-admin">As outras opções deste computador são definidas pelo administrador.</p>'
@@ -1660,6 +1662,8 @@ document.addEventListener('input', e => {
   else if (t.id === 'dial-main') { state.dial = t.value.slice(0, 30); renderMatch() }
   else if (t.id === 'dial-transfer') state.dialT = t.value.slice(0, 30)
   else if (t.id === 'vol-toque') { state.prefs.volumeToque = +t.value; $('#vol-toque-v').textContent = t.value + '%'; clearTimeout(volT); volT = setTimeout(salvaPrefs, 400) }
+  // A voz muda enquanto arrasta (a ligacao em andamento ouve na hora); grava quando para.
+  else if (t.id === 'vol-voz') { state.prefs.volumeVoz = +t.value; $('#vol-voz-v').textContent = t.value + '%'; t.setAttribute('aria-valuetext', t.value + '%'); invoke('volume_voz', { volume: +t.value }).catch(() => {}); clearTimeout(volT); volT = setTimeout(salvaPrefs, 400) }
   else if (t.dataset.f && state.form) state.form[t.dataset.f] = t.value
 })
 // So a interface do app: sem o menu do navegador (Inspecionar, Recarregar, Imprimir) e sem os atalhos dele

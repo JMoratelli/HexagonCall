@@ -250,14 +250,23 @@ async fn remove_conta(t: Tel<'_>, id: String) -> Result<Estado, String> {
 fn salva_preferencias(app: AppHandle, t: Tel<'_>, p: Preferencias) -> Result<(), String> {
     // O que quem administra decide so muda pelo arquivo; o flavor e a agenda, pelos comandos deles.
     // Um arquivo que nao abre (de quem administra, com um erro) nao se grava por cima.
-    let flavor = t.guarda().muda_preferencias(|arquivo| {
+    let (flavor, volume_voz) = t.guarda().muda_preferencias(|arquivo| {
         *arquivo = arquivo.com_o_que_a_tela_muda(p);
-        Ok(arquivo.flavor)
+        Ok((arquivo.flavor, arquivo.volume_voz))
     })?;
+    t.muda_volume_voz(volume_voz);
     if let Some(w) = app.get_webview_window("principal") {
         let _ = w.set_title(titulo(flavor));
     }
     Ok(())
+}
+
+/// O volume da voz enquanto o controle se arrasta: vale na hora, inclusive na
+/// ligacao em andamento; gravar e com `salva_preferencias`. Fica no primeiro
+/// bloco de Audio, que a tela mostra mesmo com `ocultaConfig`.
+#[tauri::command]
+fn volume_voz(t: Tel<'_>, volume: u32) {
+    t.muda_volume_voz(volume);
 }
 
 /// Troca o flavor pela tela (Aparencia, 04/12), quando permitido: grava e
@@ -783,6 +792,7 @@ fn main() -> std::process::ExitCode {
             remove_conta,
             reconecta,
             salva_preferencias,
+            volume_voz,
             exclui_historico,
             salva_nome,
             favorita,

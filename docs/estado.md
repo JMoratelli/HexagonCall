@@ -422,6 +422,47 @@ dele: a próxima versão só sai com tudo pronto.
   a acompanhar a filial que cada um olha, não a empresa inteira vezes as máquinas. Falta ver no app de verdade, com a
   conta registrada.
 
+## Decisões (16/12/2026)
+
+- **O log da 1.5.1 no uso dele** (journal do usuário; o app aberto desde 11/12, mas o journal só guardava o dia 16, das
+  07:18 em diante): nenhum aviso nem erro do app. Seis ligações chegaram: quatro de grupo de ramais, atendidas em outro
+  ramal (o toque tocou em todas), e duas atendidas com áudio nos dois sentidos, 1 pacote perdido em cada e variação de
+  no máximo 7 ms. Visto:
+  - Numa das atendidas o outro lado ficou uns 3,5 min sem mandar áudio (6.841 pacotes de uns 17.300, sem buraco na
+    sequência, e o jitter esperando): o outro aparelho calado (mudo com supressão, ou espera sem música), não perda.
+  - O "Não te ouço" disparou 8 vezes numa ligação de 6 min e 3 numa de 3 min (o `microfone aberto` da placa da
+    máquina é a escuta das outras entradas por 1,5 s): o microfone do headset mandando silêncio absoluto, como em 04/12.
+  - O toque saiu em 2 saídas e não em 3 uma vez, como em 04/12.
+  - O aviso do GStreamer (WebVTT, `fakevideosink`) vem do processo do WebKit quando a tela toca uma gravação: inofensivo.
+- **Volume da voz acima de 100%** (pedido dele, 16/12: "tem um pessoal com fone meio baixo, nas configurações de
+  áudio, ter tipo um audio booster"): `som::reforco`. Em Ajustes → Áudio, logo abaixo de "Voz da ligação", o "Volume da
+  voz" vai de 50% a 300% (`volumeVoz`, padrão 100). Fica no primeiro bloco, o que a tela muda mesmo com `ocultaConfig`:
+  quem tem o headset baixo são as máquinas da empresa. Acima de 100%, um limitador de pico (teto em −1 dBFS, soltura
+  de 100 ms) segura o que passaria do teto, e nunca deixa a voz mais baixa que a original; o ganho anda até o novo
+  valor em ~20 ms, sem estalo. Em 100% a voz sai igual, amostra por amostra. O reforço vem depois da voz mais nítida
+  (o RNNoise trabalha no nível que chegou) e antes da fila da placa, que é também a referência do cancelamento de eco
+  (o eco vê o que tocou de verdade). Gravação, tons e toque ficam de fora. Mexer no controle vale na hora, inclusive
+  na ligação em andamento (o comando `volume_voz` muda o `Volume` compartilhado; grava quando o controle para). As
+  referências: o volume por pessoa do Discord (até 200%) e o "amplificar" do Plasma e do GNOME (até 150%); aqui vai a
+  300% porque o G.711 costuma chegar baixo e o limitador segura. Conferido: testes do `reforco` (conferidos por
+  mutação: sem limitador, sem rampa, sem o piso do original e o atalho de 100% sem esperar a rampa, cada um derruba um
+  teste) e das preferências, e o `AltoFalante` tocando um tom de 1 kHz numa saída virtual do PipeWire, gravado do
+  monitor: 100% saiu com pico 0,100 (o mesmo que entrou); 300% com 0,300 (RMS 3×); um tom alto em 300% parou em 0,890;
+  50% deu a metade. Falta ouvir numa ligação de verdade.
+- **Revisão adversarial de 16/12** (o reforço), corrigido:
+  - **A rampa parava antes do alvo**: perto dele o passo fica menor que a precisão do f32, e o ganho travava a
+    ~1e-4. Inaudível, mas a 88,2 kHz ou mais a volta a 100% nunca chegava ao 1,0 exato, e a voz seguia pelo
+    limitador até o fim da ligação. Agora, quando o passo não muda nada, chegou; o teste roda de 8 a 384 kHz.
+  - **Arquivo de preferências com erro** (ou lido no meio de uma regravação de quem administra): o `audio()` de uma
+    segunda ligação ou da conferência derrubava para 100% a ligação que já estava reforçada. Agora só sincroniza com
+    o arquivo que abriu.
+  - O limitador tem ataque instantâneo e achata um pouco o topo da onda no que ele segura (THD de ~1,4% num seno de
+    100 Hz, ~0,2% a 1 kHz, da ordem do ruído do próprio G.711): o inglês diz "without clipping", não "without
+    distortion". O controle anda de 5 em 5 (um `volumeVoz = 175` escrito à mão aparece certo) e o leitor de tela lê o
+    "%". O pico que cai no silêncio longo zera antes de virar subnormal.
+  - Ficou como está: arrastar o controle e, em menos de 400 ms, atender ou montar a conferência volta o volume ao
+    gravado até a tela gravar (logo depois, sozinho).
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

@@ -80,6 +80,9 @@ pub struct Telefone {
     tocador: Mutex<Option<som::toque::Tocador>>,
     /// O tom da ligacao (chamando, ocupado, fim, chamada em espera).
     tons: Mutex<Tons>,
+    /// O volume da voz (Ajustes -> Audio), o mesmo em todo alto-falante de
+    /// ligacao aberto: mudar vale na hora, tambem no meio da ligacao.
+    volume_voz: som::reforco::Volume,
     /// A agenda de ramais (so leitura), lida do endereco das preferencias.
     agenda: crate::agenda::Agenda,
     /// A presenca dos ramais da agenda que estao na tela, o `Ua` em que foram
@@ -442,6 +445,7 @@ impl Telefone {
         let flavor = guarda.preferencias().flavor;
         let agenda = crate::agenda::Agenda::abre(guarda.preferencias().agenda);
         let sem_presenca = guarda.sem_presenca();
+        let volume_voz = som::reforco::Volume::novo(guarda.preferencias().volume_voz);
         Arc::new(Self {
             app,
             guarda,
@@ -452,6 +456,7 @@ impl Telefone {
             medidor: Mutex::new(None),
             tocador: Mutex::new(None),
             tons: Mutex::new(Tons::default()),
+            volume_voz,
             agenda,
             presencas_agenda: Mutex::new(crate::agenda::Presencas::default()),
             ua_da_agenda: Mutex::new(None),
@@ -1960,8 +1965,14 @@ impl Telefone {
     }
 
     fn audio(&self) -> Audios {
-        let p = self.guarda.preferencias();
+        let (p, erro) = self.guarda.preferencias_e_erro();
         let limpeza = Self::limpeza(&p);
+        // O arquivo pode ter mudado por fora (quem administra). Com erro (ou
+        // lido no meio de uma regravacao), vale o padrao: fica o de agora, em
+        // vez de derrubar para 100% a ligacao que ja esta reforcada.
+        if erro.is_none() {
+            self.volume_voz.muda(p.volume_voz);
+        }
         let referencia = som::eco::Referencia::nova();
         let mut faltando = Faltando::default();
         let (fonte, medidor): (Box<dyn Fonte>, _) =
@@ -1981,7 +1992,7 @@ impl Telefone {
             limpeza,
             Some(&referencia),
         ) {
-            Ok(fone) => Box::new(fone),
+            Ok(fone) => Box::new(fone.com_volume(self.volume_voz.clone())),
             Err(e) => {
                 warn!("a ligacao segue sem alto-falante: {e}");
                 faltando.alto_falante = Some(e.to_string());
@@ -1995,6 +2006,12 @@ impl Telefone {
             faltando,
             referencia,
         }
+    }
+
+    /// O volume da voz, na hora: o controle da tela enquanto se arrasta e o
+    /// que ficou gravado. Gravar e com as preferencias.
+    pub fn muda_volume_voz(&self, por_cento: u32) {
+        self.volume_voz.muda(por_cento);
     }
 
     /// Troca o microfone da ligacao em andamento (o aviso "nao te ouco"

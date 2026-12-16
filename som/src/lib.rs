@@ -19,6 +19,7 @@ pub mod diagnostico;
 pub mod eco;
 pub mod gravacao;
 mod pactl;
+pub mod reforco;
 pub mod tom;
 pub mod toque;
 
@@ -27,6 +28,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, Sample, SampleFormat, SizedSample, StreamConfig};
 use eco::{Clareza, Limpador, Limpeza, Referencia};
 use motor::midia::{Destino, Fonte, Quadro};
+use reforco::{Reforco, Volume};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -324,6 +326,9 @@ pub struct AltoFalante {
     folga_maxima: usize,
     /// A voz mais nitida (eco.rs); None desligada.
     clareza: Option<Clareza>,
+    taxa: u32,
+    /// O volume da voz, de 50% a 300% (reforco.rs); None fica como chega.
+    reforco: Option<Reforco>,
 }
 
 impl AltoFalante {
@@ -374,7 +379,17 @@ impl AltoFalante {
             } else {
                 None
             },
+            taxa,
+            reforco: None,
         })
+    }
+
+    /// A voz no `volume` (que a tela muda durante a ligacao), depois da
+    /// limpeza: o RNNoise trabalha no nivel que chegou.
+    #[must_use]
+    pub fn com_volume(mut self, volume: Volume) -> Self {
+        self.reforco = Some(Reforco::novo(volume, self.taxa));
+        self
     }
 }
 
@@ -418,6 +433,10 @@ impl Destino for AltoFalante {
             Ok(amostras) => {
                 let amostras = match self.clareza.as_mut() {
                     Some(c) => c.processa(amostras),
+                    None => amostras,
+                };
+                let amostras = match self.reforco.as_mut() {
+                    Some(r) => r.processa(amostras),
                     None => amostras,
                 };
                 let _ = self.fila.push_partial_slice(amostras);

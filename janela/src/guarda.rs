@@ -133,6 +133,11 @@ pub struct Preferencias {
     /// O id da lista de dispositivos; None e o padrao do sistema.
     pub microfone: Option<String>,
     pub alto_falante: Option<String>,
+    /// O volume da voz da ligacao, de 50 a 300 (`som::reforco`, pedido de
+    /// 16/12: headset baixo). Fica no primeiro bloco de Audio, que a tela
+    /// muda mesmo com `ocultaConfig`.
+    #[serde(deserialize_with = "volume_voz")]
+    pub volume_voz: u32,
     /// Ligacao chegando traz a janela para a frente (a notificacao no canto
     /// aparece sempre; isto se desliga, pedido de 26/11).
     #[serde(deserialize_with = "bool_ou_numero::sim_ou_nao")]
@@ -238,6 +243,21 @@ mod bool_ou_numero {
     }
 }
 
+/// O volume da voz: fora de 50 a 300 nao vale (volta ao padrao, 100).
+fn volume_voz<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    use serde::de::Error;
+    let v = u32::deserialize(d)?;
+    if (som::reforco::MINIMO..=som::reforco::MAXIMO).contains(&v) {
+        Ok(v)
+    } else {
+        Err(D::Error::custom(format!(
+            "vai de {} a {}, nao {v}",
+            som::reforco::MINIMO,
+            som::reforco::MAXIMO
+        )))
+    }
+}
+
 /// O `ocultaConfig` vai para o arquivo como `0` ou `1`. Na leitura, so `0` e
 /// `false` destravam: qualquer outro valor trava, mesmo o que nao vale (`2`,
 /// `"1"`), porque quem escreveu a chave queria travar.
@@ -320,6 +340,7 @@ impl Preferencias {
                 tema: tela.tema,
                 microfone: tela.microfone,
                 alto_falante: tela.alto_falante,
+                volume_voz: tela.volume_voz,
                 pausar_musica: tela.pausar_musica,
                 ..self.clone()
             }
@@ -346,6 +367,7 @@ impl Default for Preferencias {
             tema: Tema::default(),
             microfone: None,
             alto_falante: None,
+            volume_voz: som::reforco::PADRAO,
             trazer_para_frente: true,
             sons: Sons::default(),
             toque: "colmeia".into(),
@@ -1240,6 +1262,7 @@ mod testes {
             tema: Tema::Escuro,
             microfone: Some("alsa:default".into()),
             alto_falante: None,
+            volume_voz: 220,
             trazer_para_frente: false,
             sons: Sons::Classicos,
             toque: "marimba".into(),
@@ -1393,6 +1416,7 @@ mod testes {
             tema: Tema::Escuro,
             microfone: Some("alsa:default".into()),
             alto_falante: Some("alsa:fone".into()),
+            volume_voz: 250,
             pausar_musica: false,
             toque: "suave".into(),
             gravar: false,
@@ -1414,6 +1438,7 @@ mod testes {
                 tema: Tema::Escuro,
                 microfone: Some("alsa:default".into()),
                 alto_falante: Some("alsa:fone".into()),
+                volume_voz: 250,
                 pausar_musica: false,
                 ..arquivo.clone()
             }
@@ -1664,6 +1689,31 @@ mod testes {
         assert_eq!(
             preferencias_de("isto nao e toml ="),
             Preferencias::default()
+        );
+    }
+
+    #[test]
+    fn o_volume_da_voz_vai_de_50_a_300() {
+        let volume = |t: &str| preferencias_de(t).volume_voz;
+        assert_eq!(volume(""), 100, "sem a chave: o padrao");
+        assert_eq!(volume("volumeVoz = 50"), 50);
+        assert_eq!(volume("volumeVoz = 300"), 300);
+        assert_eq!(volume("volumeVoz = 180\ntema = \"escuro\""), 180);
+        for fora in ["49", "301", "0", "-100", "1.5", "\"200\"", "true"] {
+            assert_eq!(volume(&format!("volumeVoz = {fora}")), 100, "{fora}");
+        }
+        // Um volume que nao vale nao leva as outras chaves.
+        let p = preferencias_de("volumeVoz = 900\ntema = \"escuro\"\ngravar = 1\n");
+        assert_eq!((p.volume_voz, p.tema, p.gravar), (100, Tema::Escuro, true));
+        // O que a tela manda passa pela mesma regra.
+        let tela: Result<Preferencias, _> = serde_json::from_str(r#"{"volumeVoz": 900}"#);
+        assert!(tela.is_err());
+        let tela: Preferencias = serde_json::from_str(r#"{"volumeVoz": 120}"#).unwrap();
+        assert_eq!(tela.volume_voz, 120);
+        assert!(
+            toml::to_string(&Preferencias::default())
+                .unwrap()
+                .contains("volumeVoz = 100")
         );
     }
 

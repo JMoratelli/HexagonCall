@@ -81,6 +81,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.3" date="2026-12-24">
+      <description>
+        <p>If the sound system restarts or the headset disappears during a call, the microphone and the speaker reopen by themselves. A sound system that does not respond no longer blocks answering or freezes the window. The app now keeps a log file; its folder is shown in Settings, About.</p>
+      </description>
+    </release>
     <release version="1.6.2" date="2026-12-24">
       <description>
         <p>Opening the settings no longer leaves connections open on the sound server. After some days running, they could reach its limit and leave other programs on the computer without sound.</p>

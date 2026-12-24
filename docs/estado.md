@@ -504,8 +504,11 @@ dele: a próxima versão só sai com tudo pronto.
     sessão de 7 dias chegou a 577 MB de pico; aberto há um minuto o app usa ~130 MB e a tela ~170 (compilação de teste).
   - Medido no PipeWire: derrubada a conexão do app, o som voltou em ~0,35 s, duas vezes seguidas, sem conexão presa. Os
     testes usam o servidor de som falso (`som/tests/servidor`) e foram conferidos por mutação.
-  - Falta: uma ligação de verdade com o som caindo no meio, e o mesmo no Windows. O toque de quem liga e os tons não
-    voltam sozinhos se o som cair enquanto tocam.
+  - Ligação de verdade em 24/12, com o som derrubado duas vezes em 66 s: o alto-falante voltou em 0,32 s e o microfone
+    em 0,34 s nas duas, a referência do eco se religou, e a ligação seguiu até o outro lado desligar (6 pacotes perdidos
+    de 3268). Na gravação, a voz dos dois lados continua depois de cada queda, sem buraco no meio da fala.
+  - Falta: o mesmo no Windows. O toque de quem liga e os tons não voltam sozinhos se o som cair enquanto tocam.
+  - Saiu na **1.6.3** (24/12, a pedido dele; o número também foi escolha dele).
 
 ## Backlog do Windows
 
@@ -515,6 +518,8 @@ Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no 
 - [ ] Pausar música e vídeo ao atender: no Windows não faz nada.
 - [ ] Cancelamento de eco, ruído e voz mais nítida numa ligação de verdade (os testes de `som/src/eco.rs` passam no
   Windows, mas nada foi ouvido nele: a VM de teste não tem placa de som).
+- [ ] O som que volta sozinho no meio da ligação (24/12): no Windows só compila e passa nos testes gerais. Os testes de
+  queda usam o servidor de som falso, que é do Linux.
 - [ ] O aviso da perdida (toast com "Ligar de volta", um por número) e o ponto vermelho sobreposto na barra de
   tarefas (28/11): escritos, não vistos no Windows.
 - [ ] Aviso de mensagem nova como toast (no Linux é a notificação com "Responder"; no Windows, por ora, só o som e o

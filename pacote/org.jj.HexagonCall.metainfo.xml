@@ -81,6 +81,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.6.2" date="2026-12-24">
+      <description>
+        <p>Opening the settings no longer leaves connections open on the sound server. After some days running, they could reach its limit and leave other programs on the computer without sound.</p>
+      </description>
+    </release>
     <release version="1.6.1" date="2026-12-16">
       <description>
         <p>Updated libraries: serde_json 1.0.157 fixes three security advisories in JSON parsing (such as the extension directory), and the serde, sha2 and pin-project-lite versions withdrawn from the registry were replaced.</p>

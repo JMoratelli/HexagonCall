@@ -489,6 +489,7 @@ dele: a próxima versão só sai com tudo pronto.
   - `som/tests/conexoes.rs` confere com um servidor de som falso, e cada teste foi conferido por mutação.
   - Ficou como está: abrir som numa máquina em que nenhum dispositivo existe, ou em que o fluxo não abre, ainda larga
     uma conexão por tentativa.
+  - Sai na **1.6.2** (24/12, a pedido dele).
 
 ## Backlog do Windows
 

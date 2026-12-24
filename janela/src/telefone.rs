@@ -271,6 +271,8 @@ pub struct Estado {
     pub erro_preferencias: Option<String>,
     pub tem_chaveiro: bool,
     pub pasta: String,
+    /// A pasta do registro em arquivo (registro.rs).
+    pub registro: Option<String>,
     pub toques: Vec<ToqueVista>,
     /// Os nomes dados aos ramais aqui (Ramais, o lapis).
     pub apelidos: std::collections::BTreeMap<String, String>,
@@ -1027,6 +1029,7 @@ impl Telefone {
             agenda: self.agenda.vista(),
             tem_chaveiro: Guarda::tem_chaveiro(),
             pasta: self.guarda.pasta().display().to_string(),
+            registro: crate::registro::pasta().map(|p| p.display().to_string()),
             toques: som::toque::toques()
                 .iter()
                 .map(|t| ToqueVista {

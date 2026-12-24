@@ -66,7 +66,7 @@ const MARK = '<svg viewBox="0 0 512 512" aria-hidden="true"><g transform="transl
 const VIEWS = ['chamadas', 'conversas', 'ramais', 'ajustes']
 const state = {
   view: 'chamadas', secao: 'contas', rq: '', contas: [], prefs: { flavor: 'hexagon', tema: 'sistema', microfone: null, altoFalante: null, trazerParaFrente: true },
-  temChaveiro: true, pasta: '', hist: [], convs: [], nomes: {}, toques: [],
+  temChaveiro: true, pasta: '', registro: '', hist: [], convs: [], nomes: {}, toques: [],
   call: null, panel: 'call', dial: '', dialT: '', dtmf: '', hseg: 'all', missedNew: 0,
   open: null, cq: '', drafts: {}, naoLidas: {},
   form: null, remover: null, devices: null, devErro: null, autostart: null,
@@ -987,7 +987,8 @@ function secSobre () {
         (state.atualizaSozinho ? '<button type="button" class="btn sm" data-act="procura-atualizacao"' + (state.procurando ? ' disabled' : '') + '>' + ic('refresh') + (state.procurando ? 'Procurando…' : 'Procurar atualização') + '</button>' : '')) +
       item('Licença', 'Código aberto: github.com/JMoratelli/HexagonCall', '<span>GNU GPL 3</span>') +
       caminho('Arquivos', 'Contas, preferências, histórico e conversas, em texto. A senha fica no chaveiro do sistema.', state.pasta) +
-      (state.grav ? caminho('Gravações', 'As ligações gravadas (Ajustes → Áudio).', state.grav.pasta) : ''))
+      (state.grav ? caminho('Gravações', 'As ligações gravadas (Ajustes → Áudio).', state.grav.pasta) : '') +
+      (state.registro ? caminho('Registro', 'O que o app foi fazendo, para achar a causa de um problema. Fica só neste computador.', state.registro) : ''))
 }
 /** O teste do microfone: atualiza a barra sem redesenhar a tela (o evento vem a cada 100 ms). */
 function mostraNivel (a) {
@@ -1122,7 +1123,7 @@ function mudouAgenda (agenda) {
 function aplica (e) {
   state.idioma = e.idioma === 'en' ? 'en' : 'pt'
   if (state.idioma === 'en') ligaTradutor()
-  state.contas = e.contas; state.prefs = e.preferencias; state.erroPrefs = e.erroPreferencias; state.temChaveiro = e.temChaveiro; state.pasta = e.pasta
+  state.contas = e.contas; state.prefs = e.preferencias; state.erroPrefs = e.erroPreferencias; state.temChaveiro = e.temChaveiro; state.pasta = e.pasta; state.registro = e.registro
   state.hist = e.historico; state.convs = e.conversas; state.toques = e.toques || []
   state.apelidos = e.apelidos || {}; state.favoritos = e.favoritos || []; state.presencas = e.presencas || {}; state.missedNew = e.perdidas || 0
   if (e.agenda) { state.agenda = e.agenda; indexaAgenda() }

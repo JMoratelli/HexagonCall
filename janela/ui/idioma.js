@@ -148,6 +148,7 @@ const EN = {
   'Procurar atualização': 'Check for updates', 'Procurando…': 'Checking…', Licença: 'License', 'Código aberto: github.com/JMoratelli/HexagonCall': 'Open source: github.com/JMoratelli/HexagonCall', 'voip.empresa.com.br': 'pbx.example.com',
   Arquivos: 'Files', 'Contas, preferências, histórico e conversas, em texto. A senha fica no chaveiro do sistema.': 'Accounts, preferences, history and messages, as text. The password stays in the system keyring.',
   Gravações: 'Recordings', 'As ligações gravadas (Ajustes → Áudio).': 'The recorded calls (Settings → Audio).',
+  Registro: 'Log', 'O que o app foi fazendo, para achar a causa de um problema. Fica só neste computador.': 'What the app has been doing, to find the cause of a problem. It stays on this computer.',
   // A atualizacao
   'Atualizar agora': 'Update now', Depois: 'Later', 'Download da atualização': 'Update download', 'O app fecha e abre de novo sozinho.': 'The app closes and opens again on its own.',
   'A atualização não foi instalada': 'The update was not installed', 'Tentar de novo': 'Try again', 'Você já está na versão mais nova.': 'You already have the newest version.',
@@ -188,7 +189,7 @@ const EN = {
   'nenhuma conta no ar: cadastre uma nas configurações': 'no account online: add one in the settings', 'nenhuma ligação em andamento': 'no call in progress',
   'Neste computador, isso é definido pelo administrador.': 'On this computer, that is set by the administrator.',
   'Neste computador, o não perturbe não está disponível.': 'On this computer, do not disturb is not available.',
-  'número inválido': 'invalid number', 'ramal inválido': 'invalid extension', 'sem pasta de configuração no sistema': 'no configuration folder on this system',
+  'número inválido': 'invalid number', 'ramal inválido': 'invalid extension', 'sem pasta de configuração no sistema': 'no configuration folder on this system', 'o sistema de som não respondeu': "the sound system didn't respond",
   'sem pasta para as gravações neste sistema': 'no folder for recordings on this system', 'o PBX nao respondeu': "the PBX didn't answer",
   'o outro lado nao aceita tons do teclado (telephone-event)': "the other side doesn't accept keypad tones (telephone-event)",
   // A agenda (04/12) e o flavor pela tela

@@ -57,6 +57,7 @@
     preferencias: { flavor: 'hexagon', tema: 'sistema', microfone: null, altoFalante: null, volumeVoz: 100, trazerParaFrente: true, sons: 'modernos', toque: 'colmeia', volumeToque: 50, toqueEmTodos: false, toqueNoMaximo: false, pausarMusica: true, atenderSozinho: 'nunca', atenderDepois: 3, gravar: true, guardarGravacoes: 30, cancelarEco: true, reduzirRuido: true, vozNitida: true, permitirNaoPerturbe: true, naoPerturbe: false, permitirFlavor: true, agenda: 'http://pbx.exemplo.com.br/agenda.json' },
     temChaveiro: true,
     pasta: en ? '/home/alex/.config/hexagon-call' : '/home/usuario/.config/hexagon-call',
+    registro: (en ? '/home/alex' : '/home/usuario') + '/.local/share/hexagon-call/registro',
     toques: [{ id: 'colmeia', nome: en ? 'Hive' : 'Colmeia' }, { id: 'marimba', nome: 'Marimba' }, { id: 'sino', nome: en ? 'Bell' : 'Sino' }, { id: 'alerta', nome: en ? 'Alert' : 'Alerta', forte: true }],
     apelidos: {},
     favoritos: ['1002', '1005'],

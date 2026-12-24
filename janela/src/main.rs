@@ -23,6 +23,7 @@ mod idioma;
 mod musica;
 mod notificacao;
 mod perdidas;
+mod registro;
 mod telefone;
 
 use guarda::{Flavor, Guarda, Preferencias};
@@ -180,9 +181,20 @@ async fn alterna(t: Tel<'_>, id: String) -> Result<(), String> {
     t.alterna(&id).await
 }
 
+/// O que fala com o sistema de som pode demorar (ou nem responder): fora da
+/// thread da janela, que congelaria junto.
+async fn no_som<T: Send + 'static>(
+    faz: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(faz)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
-fn tira_do_mudo(t: Tel<'_>) -> Result<(), String> {
-    t.tira_do_mudo()
+async fn tira_do_mudo(t: Tel<'_>) -> Result<(), String> {
+    let tel = Arc::clone(&t);
+    no_som(move || tel.tira_do_mudo()).await
 }
 
 #[tauri::command]
@@ -197,8 +209,9 @@ fn para_teste_microfone(t: Tel<'_>) {
 }
 
 #[tauri::command]
-fn troca_microfone(t: Tel<'_>, microfone: Option<String>) -> Result<(), String> {
-    t.troca_microfone(microfone)
+async fn troca_microfone(t: Tel<'_>, microfone: Option<String>) -> Result<(), String> {
+    let tel = Arc::clone(&t);
+    no_som(move || tel.troca_microfone(microfone)).await
 }
 
 #[tauri::command]
@@ -439,11 +452,14 @@ fn de_verdade(lista: Vec<som::Dispositivo>) -> Vec<Dispositivo> {
 }
 
 #[tauri::command]
-fn dispositivos() -> Result<Dispositivos, String> {
-    Ok(Dispositivos {
-        microfones: de_verdade(som::microfones().map_err(|e| e.to_string())?),
-        alto_falantes: de_verdade(som::alto_falantes().map_err(|e| e.to_string())?),
+async fn dispositivos() -> Result<Dispositivos, String> {
+    no_som(|| {
+        Ok(Dispositivos {
+            microfones: de_verdade(som::microfones().map_err(|e| e.to_string())?),
+            alto_falantes: de_verdade(som::alto_falantes().map_err(|e| e.to_string())?),
+        })
     })
+    .await
 }
 
 // ---- Atualizacao ----
@@ -670,12 +686,7 @@ fn bandeja(app: &tauri::App, flavor: Flavor) -> tauri::Result<()> {
 }
 
 fn main() -> std::process::ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "warn,janela=info,motor=info,som=info,pulseaudio=off".into()),
-        )
-        .init();
+    registro::liga();
     // A versao no log: depois de uma atualizacao, diz qual abriu.
     info!(versao = atualizador::versao_atual(), "abrindo");
     let guarda = match Guarda::abre() {
@@ -735,6 +746,8 @@ fn main() -> std::process::ExitCode {
                 }
             }
             vigia_atualizacao(app.handle().clone());
+            #[cfg(target_os = "linux")]
+            tauri::async_runtime::spawn(registro::vigia_saude());
             #[cfg(target_os = "linux")]
             atalho::garante(flavor);
             bandeja(app, flavor)?;

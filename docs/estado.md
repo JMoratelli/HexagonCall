@@ -489,7 +489,23 @@ dele: a próxima versão só sai com tudo pronto.
   - `som/tests/conexoes.rs` confere com um servidor de som falso, e cada teste foi conferido por mutação.
   - Ficou como está: abrir som numa máquina em que nenhum dispositivo existe, ou em que o fluxo não abre, ainda larga
     uma conexão por tentativa.
-  - Sai na **1.6.2** (24/12, a pedido dele).
+  - Saiu na **1.6.2** (24/12, a pedido dele).
+- **O som não trava mais a ligação** (24/12, a pedido dele: "melhorias que evitem isso, de travar"). Depois da 1.6.2:
+  - **Volta sozinho** (`som::volta`): se o servidor de som reiniciar, o aparelho sumir ou a placa parar por 5 s sem
+    avisar, o microfone e o alto-falante se abrem de novo, e a ligação segue (antes ficava muda até o fim). Vale também
+    na conferência, porque quem reabre é o próprio `Microfone` ou `AltoFalante`. O dispositivo escolhido tem ~2 s para
+    reaparecer antes de servir outro. Na espera, o ALSA de reserva não entra: tomaria a placa do servidor que volta. O
+    cancelamento de eco passa para a referência nova.
+  - **Nada espera o som sem prazo**: abrir o microfone, o alto-falante, o toque e a lista de dispositivos desiste em
+    4 s. Um servidor de som congelado prendia o "Atender" e a tarefa do telefone, que espera o toque antes de mostrar a
+    ligação que chega. Listar dispositivos, trocar o microfone e tirar do mudo saíram da thread da janela.
+  - **Registro em arquivo** (`janela/src/registro.rs`; a pasta aparece em Sobre): dois arquivos de até 2 MB, com hora
+    local, os pânicos e, no Linux, a saúde de hora em hora (memória do app e da tela, threads e arquivos abertos). A
+    sessão de 7 dias chegou a 577 MB de pico; aberto há um minuto o app usa ~130 MB e a tela ~170 (compilação de teste).
+  - Medido no PipeWire: derrubada a conexão do app, o som voltou em ~0,35 s, duas vezes seguidas, sem conexão presa. Os
+    testes usam o servidor de som falso (`som/tests/servidor`) e foram conferidos por mutação.
+  - Falta: uma ligação de verdade com o som caindo no meio, e o mesmo no Windows. O toque de quem liga e os tons não
+    voltam sozinhos se o som cair enquanto tocam.
 
 ## Backlog do Windows
 

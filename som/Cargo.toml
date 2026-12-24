@@ -23,5 +23,10 @@ rubato = "5.1.0"
 thiserror = "2.0.21"
 tracing = "0.1.44"
 
+# O servidor de som falso dos testes (tests/conexoes.rs): o mesmo crate que o
+# cpal ja traz.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+pulseaudio = "0.3.2"
+
 [lints]
 workspace = true

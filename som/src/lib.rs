@@ -14,6 +14,7 @@
 //! cada lado segura uma folga pequena e joga fora o que passa dela, para o
 //! atraso nao crescer ao longo da ligacao.
 
+mod consulta;
 pub mod conversao;
 pub mod diagnostico;
 pub mod eco;
@@ -73,7 +74,7 @@ enum Sentido {
 }
 
 fn lista(sentido: Sentido) -> Result<Vec<Dispositivo>, ErroSom> {
-    let host = cpal::default_host();
+    let host = consulta::host();
     let (padrao, dispositivos) = match sentido {
         Sentido::Entrada => (host.default_input_device(), host.input_devices()?),
         Sentido::Saida => (host.default_output_device(), host.output_devices()?),

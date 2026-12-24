@@ -474,6 +474,22 @@ dele: a próxima versão só sai com tudo pronto.
   `dir` escapa o espaço de `Hexagon Call.desktop` (o nome que o Tauri dá, pelo `productName`); o `[ -f ]` falha e o
   bloco `desktop:` (de onde saem as categorias) fica de fora da página.
 
+## Decisões (24/12/2026)
+
+- **Abrir os Ajustes prendia conexões no servidor de som** (achado por ele em 24/12: o Chrome da máquina ficou sem
+  som). Cada abertura dos Ajustes pede as duas listas de dispositivos, e cada lista abria uma conexão que não fechava
+  mais: a thread dela, no crate `pulseaudio` 0.3.2 (a versão mais nova em 24/12), dorme sem prazo e ninguém a acorda
+  quando o host é largado. Com o app aberto havia quase 7 dias eram 50, e o PipeWire recusa a partir de 64 clientes:
+  todo programa que abria som depois disso ficava mudo, e o toque daqui caía no ALSA de reserva (`saidas=10` no log).
+  - Medido no PipeWire com o crate `som` otimizado: 10 aberturas dos Ajustes prendiam 20 conexões. Abrir e fechar o
+    alto-falante, o microfone e o toque não prende nenhuma (60 vezes cada). Sem otimização a lista também não prende:
+    é uma corrida entre threads, por isso o teste conta as conexões abertas, não as que sobraram.
+  - Agora a lista usa uma conexão só, guardada (`som::consulta`) e refeita quando o servidor reinicia; o ALSA de
+    reserva não se guarda. 300 aberturas dos Ajustes: 1 conexão. As ligações e os toques seguem com a conexão própria.
+  - `som/tests/conexoes.rs` confere com um servidor de som falso, e cada teste foi conferido por mutação.
+  - Ficou como está: abrir som numa máquina em que nenhum dispositivo existe, ou em que o fluxo não abre, ainda larga
+    uma conexão por tentativa.
+
 ## Backlog do Windows
 
 Só depois que o app do Linux estiver pronto. **Ao fazer e validar cada item no Windows, retirá-lo desta lista.**

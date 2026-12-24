@@ -375,7 +375,6 @@ dependencies = [
  "nucleo",
  "som",
  "tokio",
- "tracing",
  "tracing-subscriber",
 ]
 

@@ -93,7 +93,6 @@ button { font: inherit; color: inherit; }
 .ic { width: 16px; height: 16px; flex-shrink: 0; }
 .tab { font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--ring) 45%, transparent); outline-offset: 1px; }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); }
 kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; font: 600 11px/16px var(--f-body); color: var(--foreground); background: var(--card); }
 
 /* ---- A janela: a barra do app, a faixa da ligacao e o conteudo ---- */
@@ -105,8 +104,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* Os segmentos (HiveSegments): uma linha, canto 13, o escolhido na cor principal */
-.segs { display: inline-flex; max-width: 100%; padding: 3px; gap: 2px; background: var(--card); border: 1px solid var(--border); border-radius: 13px; overflow-x: auto; scrollbar-width: none; }
-.segs::-webkit-scrollbar { display: none; }
 .seg { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; border: 0; border-radius: 10px; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted-fg); white-space: nowrap; transition: background .15s, color .15s; }
 .seg:hover { color: var(--foreground); background: var(--muted); }
 .seg[aria-pressed="true"], .seg[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
@@ -289,8 +286,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .atualiza .tx b { font-weight: 600; }
 .atualiza .tx span { color: var(--muted-fg); overflow-wrap: anywhere; }
 .atualiza .atu-barra { width: 140px; }
-.banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; font-size: 12.5px; border-bottom: 1px solid color-mix(in srgb, var(--warn) 30%, var(--border)); background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 12%, var(--card)), color-mix(in srgb, var(--warn) 5%, var(--card))); }
-.banner .ic { color: var(--warn); margin-top: 1px; }
 .tview { position: relative; flex: 1; min-height: 0; isolation: isolate; background: var(--thread); }
 .tbody { position: absolute; inset: 0; overflow-y: auto; padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 3px; }
 .day-sep { align-self: center; margin: 4px 0 8px; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-fg); background: color-mix(in srgb, var(--card) 75%, transparent); }
@@ -307,9 +302,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .mt { display: inline-flex; align-items: center; gap: 4px; margin: 3px 5px 7px; font-size: 11px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
 .mt .ic { width: 12px; height: 12px; }
 .mt.warn { color: var(--warn); }
-.evt { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; padding: 4px 11px; border-radius: 999px; background: var(--card); box-shadow: var(--chat-shadow); font-size: 12px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
-.evt .ic { width: 13px; height: 13px; color: var(--c); }
-.evt b { color: var(--foreground); font-weight: 600; }
 .t-empty { margin: auto; text-align: center; color: var(--muted-fg); font-size: 13px; max-width: 32ch; }
 .composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .composer textarea { flex: 1; min-width: 0; resize: none; height: 36px; max-height: 110px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 11px; font: inherit; font-size: 13.5px; line-height: 1.45; color: var(--foreground); background: color-mix(in srgb, var(--background) 45%, var(--card)); outline: 0; }
@@ -317,7 +309,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .composer textarea::placeholder { color: var(--muted-fg); }
 .sendbtn { width: 36px; height: 36px; flex-shrink: 0; border: 0; border-radius: 11px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; cursor: pointer; }
 .sendbtn:disabled { opacity: .4; cursor: default; }
-.only-narrow { display: none; }
 
 /* ---- Ramais ---- */
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
@@ -340,13 +331,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border); bo
 .drow .estrela[aria-pressed="true"] .ic { fill: currentColor; }
 
 /* ---- Configurações ---- */
-.cfgwrap { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
-.csec { padding: 14px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-fg); }
-.crow { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
-.csec + .crow { border-top: 0; }
-.crow .lb b { display: block; font-weight: 600; font-size: 13px; }
-.crow .lb small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--muted-fg); max-width: 34ch; }
-.crow .vl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font-size: 13.5px; }
 .mono { font: 13px var(--f-mono); overflow-wrap: anywhere; }
 .codec { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 3px; border: 1px solid var(--border); border-radius: 9px; font-size: 12.5px; font-weight: 600; }
 .codec i { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; font-style: normal; font-size: 11px; background: var(--muted); color: var(--muted-fg); }
@@ -529,7 +513,6 @@ input[type="range"] { width: 180px; max-width: 100%; accent-color: var(--primary
 
 /* ---- Cadastro de conta e o resto das configuracoes ---- */
 .conta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
-.csec + .conta { border-top: 0; }
 .conta .tx { min-width: 0; }
 .conta b { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conta small { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted-fg); }

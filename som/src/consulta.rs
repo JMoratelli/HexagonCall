@@ -10,7 +10,8 @@
 //! largado. Eram duas presas a cada abertura dos Ajustes, e em 24/12/2026 elas
 //! chegaram ao limite do servidor (64), que passou a recusar o som dos outros
 //! programas do computador. A que abre som fecha com ele: cada ligacao e cada
-//! toque continuam com a conexao propria.
+//! toque continuam com a conexao propria. O som que se reabre no meio da ligacao
+//! (volta.rs) usa esta: as tentativas que falham nao podem deixar rastro.
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn host() -> cpal::Host {

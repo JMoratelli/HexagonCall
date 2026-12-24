@@ -12,6 +12,7 @@
 //! enquanto, so o volume cheio do proprio toque.
 
 use crate::tom::{Estilo, Tom};
+use crate::volta::com_prazo;
 use crate::{ErroSom, configuracao_de_saida, saida, todas_as_saidas};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
@@ -245,6 +246,11 @@ impl Tocador {
     /// `intensidade` de 0 a 1 (o volume do toque nas preferencias); com
     /// `maximo`, o toque vai cheio e as saidas sobem a 100% enquanto toca.
     pub fn toca(id: &str, onde: &Onde, intensidade: f32, maximo: bool) -> Result<Self, ErroSom> {
+        let (id, onde) = (id.to_string(), onde.clone());
+        com_prazo(move || Self::abre(&id, &onde, intensidade, maximo))
+    }
+
+    fn abre(id: &str, onde: &Onde, intensidade: f32, maximo: bool) -> Result<Self, ErroSom> {
         let toque = Arc::new(toque(id));
         let (dispositivos, saidas) = match onde {
             Onde::Um(d) => (
@@ -280,6 +286,11 @@ impl Tocador {
     /// volume dele e sem mexer no volume do sistema. O que toca uma vez fica
     /// em silencio no fim, ate largarem o tocador.
     pub fn tom(tom: Tom, estilo: Estilo, saida_da_voz: Option<&str>) -> Result<Self, ErroSom> {
+        let saida_da_voz = saida_da_voz.map(str::to_string);
+        com_prazo(move || Self::abre_tom(tom, estilo, saida_da_voz.as_deref()))
+    }
+
+    fn abre_tom(tom: Tom, estilo: Estilo, saida_da_voz: Option<&str>) -> Result<Self, ErroSom> {
         let d = saida(saida_da_voz)?;
         let fluxo = abre(
             &d,

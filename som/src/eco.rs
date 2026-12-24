@@ -76,7 +76,7 @@ impl Referencia {
     }
 
     fn pega(&self) -> Option<Ponta> {
-        self.ponta().take()
+        self.ponta().take().filter(|(fila, _)| !fila.is_abandoned())
     }
 
     fn devolve(&self, ponta: Ponta) {
@@ -141,6 +141,10 @@ impl Limpador {
     /// Pega a ponta da referencia quando ela aparece (o alto-falante abre
     /// depois, ou o microfone de antes devolveu) e monta o processador.
     fn conecta(&mut self) {
+        // O alto-falante fechou (ou abriu de novo no meio da ligacao).
+        if self.fila.as_ref().is_some_and(|(f, _)| f.is_abandoned()) {
+            self.fila = None;
+        }
         if self.fila.is_none()
             && let Some(ponta) = self.referencia.as_ref().and_then(Referencia::pega)
         {
@@ -381,6 +385,27 @@ mod testes {
             saida.extend_from_slice(&quadro);
         }
         saida
+    }
+
+    /// O som caiu e voltou no meio da ligacao (volta.rs): sem trocar de ponta,
+    /// o eco voltaria ate o fim dela.
+    #[test]
+    fn o_alto_falante_que_volta_entrega_a_referencia_nova() {
+        let referencia = Referencia::nova();
+        let velho = referencia.para_o_alto_falante(48_000);
+        let mut l = Limpador::novo(48_000, Limpeza::default(), Some(referencia.clone())).unwrap();
+        let mut taxa_em_uso = || {
+            l.processa(&mut [0.0; 960]);
+            l.fila.as_ref().map(|f| f.1)
+        };
+        assert_eq!(taxa_em_uso(), Some(48_000));
+        drop(velho);
+        assert_eq!(taxa_em_uso(), None);
+        // A ponta de uma tentativa que nao abriu.
+        drop(referencia.para_o_alto_falante(48_000));
+        assert_eq!(taxa_em_uso(), None);
+        let _novo = referencia.para_o_alto_falante(44_100);
+        assert_eq!(taxa_em_uso(), Some(44_100));
     }
 
     #[test]
